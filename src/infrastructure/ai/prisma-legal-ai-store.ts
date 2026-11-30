@@ -193,7 +193,7 @@ export class PrismaLegalAiStore implements LegalAiStore {
       where: { conversationId },
       orderBy: { createdAt: "asc" },
       take,
-      select: { role: true, content: true },
+      select: { id: true, role: true, content: true },
     });
     return rows;
   }

@@ -55,6 +55,7 @@ import {
   type LegalAiSafeCitation,
 } from "@/application/ai/legal-ai-citation";
 import { LegalAiCitationList } from "@/components/legal-ai/legal-ai-citation-list";
+import { SaveToMatterButton } from "@/components/matters/save-to-matter-button";
 import { LEGAL_AI_CHAT_RETRY_MESSAGE } from "@/components/legal-ai/legal-ai-chat-errors";
 import { readUploadResponse, UPLOAD_GENERIC_ERROR } from "@/lib/read-upload-response";
 import {
@@ -89,6 +90,9 @@ import {
 import { cn } from "@/lib/utils";
 
 type Message = {
+  /** Persisted AIMessage id, known once the turn's final frame arrives (or
+   * for reopened history). Used only for Matter "Хэрэгт хадгалах". */
+  id?: string;
   role: "USER" | "ASSISTANT";
   content: string;
   citations?: LegalAiSafeCitation[];
@@ -397,6 +401,12 @@ export function LegalAiChat({
     formData.append("file", file);
     if (conversationIdRef.current) {
       formData.append("conversationId", conversationIdRef.current);
+    } else if (matterContext) {
+      // First action in a Matter chat is an upload: the conversation it
+      // creates must be linked to the Matter (re-verified server-side),
+      // since later chat turns reuse that conversationId and never resend
+      // matterId.
+      formData.append("matterId", matterContext.id);
     }
 
     const response = await fetch("/api/ai/documents", {
@@ -627,6 +637,7 @@ export function LegalAiChat({
           setConversationId(payload.conversationId);
           conversationIdRef.current = payload.conversationId;
           finalizeStreamingMessage({
+            id: typeof payload.message?.id === "string" ? payload.message.id : undefined,
             role: "ASSISTANT",
             content: payload.message?.content ?? "",
             citations: parseSafeCitationsFromUnknown(payload.message?.citations),
@@ -987,7 +998,11 @@ export function LegalAiChat({
               >
                 <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-8 sm:px-6">
                   {messages.map((item, index) => (
-                    <MessageBubble key={`${item.role}-${index}`} message={item} />
+                    <MessageBubble
+                      key={`${item.role}-${index}`}
+                      message={item}
+                      matterId={matterContext?.id}
+                    />
                   ))}
                   {loading && messages[messages.length - 1]?.role !== "ASSISTANT" ? (
                     <div className="flex items-start gap-3">
@@ -1206,7 +1221,14 @@ function EmptyWorkspace({
   );
 }
 
-function MessageBubble({ message }: { message: Message }) {
+function MessageBubble({
+  message,
+  matterId,
+}: {
+  message: Message;
+  /** Set only inside a Matter-context chat: enables "Хэрэгт хадгалах". */
+  matterId?: string;
+}) {
   if (message.role === "USER") {
     return (
       <div className="flex justify-end">
@@ -1226,6 +1248,11 @@ function MessageBubble({ message }: { message: Message }) {
         </p>
         {message.content}
         <LegalAiCitationList citations={message.citations} />
+        {matterId && message.id ? (
+          <div className="mt-3 border-t border-ai-border pt-3 whitespace-normal">
+            <SaveToMatterButton matterId={matterId} messageId={message.id} kind="AI_ANSWER" />
+          </div>
+        ) : null}
       </div>
     </div>
   );

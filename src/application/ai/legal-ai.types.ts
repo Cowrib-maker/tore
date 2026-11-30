@@ -16,6 +16,10 @@ export type LegalAiMessageRole = "USER" | "ASSISTANT" | "SYSTEM";
 export type LegalAiProvider = "OPENAI" | "CLAUDE";
 
 export type LegalAiStoredMessage = {
+  /** Persisted AIMessage id. Optional because in-flight history entries
+   * (the current, not-yet-stored USER turn) have none. Never sent to a
+   * model — toModelHistory maps role/content only. */
+  id?: string;
   role: LegalAiMessageRole;
   content: string;
 };

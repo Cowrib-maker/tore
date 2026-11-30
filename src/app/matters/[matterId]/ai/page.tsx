@@ -60,7 +60,7 @@ export default async function MatterAiPage({
   const conversationId =
     typeof search.conversationId === "string" ? search.conversationId : undefined;
 
-  let initialMessages: { role: "USER" | "ASSISTANT"; content: string }[] = [];
+  let initialMessages: { id?: string; role: "USER" | "ASSISTANT"; content: string }[] = [];
   let initialAttachedDocuments: {
     id: string;
     fileName: string;
@@ -79,6 +79,9 @@ export default async function MatterAiPage({
       initialMessages = history
         .filter((item) => item.role === "USER" || item.role === "ASSISTANT")
         .map((item) => ({
+          // The id only enables "Хэрэгт хадгалах" on reopened answers; the
+          // save API re-verifies the message belongs to this Matter.
+          id: item.id,
           role: item.role as "USER" | "ASSISTANT",
           content: item.content,
         }));

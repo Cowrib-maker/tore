@@ -16,6 +16,13 @@ export type AttachConversationDocumentInput = {
   userId: string;
   conversationId?: string;
   caseFileId?: string;
+  /**
+   * Matter to link a NEW conversation to (matter-scoped upload as the first
+   * action of a matter chat). Mirrors /api/ai/chat: ignored when
+   * conversationId is set — an existing conversation's Matter link is never
+   * re-derived. Only honored after deps.assertMatterAccess succeeds.
+   */
+  matterId?: string;
   fileName: string;
   contentType: string;
   body: Uint8Array;
@@ -35,6 +42,12 @@ export type AttachConversationDocumentDeps = {
   store: LegalAiStore;
   fileStorage: FileStorage;
   extractor: LegalAiDocumentExtractor;
+  /**
+   * Server-side Matter ownership check (assertOwnedMatterForAi). Required
+   * whenever a new conversation is to be linked to input.matterId — without
+   * it the link is refused, so a Matter can never be attached unverified.
+   */
+  assertMatterAccess?: (matterId: string) => Promise<void>;
 };
 
 const FAILED_PDF_MESSAGE =
@@ -69,6 +82,16 @@ export async function attachConversationDocumentUseCase(
     body: input.body,
   });
 
+  // Verified before any extraction/storage work, and only for a brand-new
+  // conversation (an existing conversation keeps whatever link it has).
+  const matterId = input.conversationId ? undefined : input.matterId;
+  if (matterId) {
+    if (!deps.assertMatterAccess) {
+      throw new Error("attachConversationDocumentUseCase: matterId requires assertMatterAccess");
+    }
+    await deps.assertMatterAccess(matterId);
+  }
+
   // Extractors (e.g. unpdf/pdf.js for PDFs) may detach or transfer the
   // underlying ArrayBuffer as a side effect of parsing. `input.body` must
   // still be valid for the storage write further down, so the extractor
@@ -98,6 +121,7 @@ export async function attachConversationDocumentUseCase(
     input.userId,
     input.conversationId,
     input.caseFileId,
+    matterId,
     input.fileName,
     deps.store,
   );
@@ -195,6 +219,7 @@ async function resolveOwnedConversation(
   userId: string,
   conversationId: string | undefined,
   caseFileId: string | undefined,
+  matterId: string | undefined,
   fileName: string,
   store: LegalAiStore,
 ) {
@@ -203,6 +228,9 @@ async function resolveOwnedConversation(
       userId,
       title: fileName.slice(0, 80),
       caseFileId,
+      // Already ownership-verified above; undefined keeps non-matter uploads
+      // exactly as before.
+      ...(matterId ? { matterId } : {}),
     });
   }
 

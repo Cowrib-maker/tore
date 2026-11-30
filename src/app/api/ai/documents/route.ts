@@ -10,6 +10,7 @@ import {
   assertCitizenAiOperation,
   recordCitizenFeatureUsage,
 } from "@/application/use-cases/entitlements/assert-citizen-ai-operation";
+import { assertOwnedMatterForAi } from "@/application/use-cases/matters/matter-conversation";
 import { EntitlementFeature, UserRole } from "@/domain/enums";
 import { DomainError } from "@/domain/errors/domain-error";
 import { EntitlementError } from "@/domain/errors/entitlement-error";
@@ -70,6 +71,16 @@ export async function POST(request: Request) {
       typeof conversationIdRaw === "string" && conversationIdRaw.trim()
         ? conversationIdRaw.trim()
         : undefined;
+    // Matter-scoped first upload (matter chat with no conversation yet):
+    // same contract as /api/ai/chat's matterId — only for a brand-new
+    // conversation, and only after server-side ownership verification
+    // (done inside the use case via assertMatterAccess, before any
+    // extraction or storage). An unowned/unknown matterId fails the upload.
+    const matterIdRaw = formData.get("matterId");
+    const matterId =
+      !conversationId && typeof matterIdRaw === "string" && matterIdRaw.trim()
+        ? matterIdRaw.trim()
+        : undefined;
 
     if (!(file instanceof File) || file.size === 0) {
       return NextResponse.json(
@@ -83,6 +94,7 @@ export async function POST(request: Request) {
       {
         userId: actor.userId,
         conversationId,
+        matterId,
         fileName: file.name || "document",
         contentType: file.type,
         body,
@@ -91,6 +103,7 @@ export async function POST(request: Request) {
         store,
         fileStorage: getFileStorage(),
         extractor: getLegalAiDocumentExtractor(),
+        assertMatterAccess: (id) => assertOwnedMatterForAi(actor, id),
       },
     );
 
