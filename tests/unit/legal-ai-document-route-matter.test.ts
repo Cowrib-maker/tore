@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AttachConversationDocumentDeps } from "@/application/use-cases/ai/attach-conversation-document";
-import { ForbiddenError } from "@/domain/errors/domain-error";
+import { NotFoundError } from "@/domain/errors/domain-error";
 
 const requireActor = vi.fn();
 const attach = vi.fn();
@@ -91,10 +91,10 @@ describe("POST /api/ai/documents — matter-scoped first upload", () => {
     expect(input.matterId).toBeUndefined();
   });
 
-  it("returns the ownership failure (403) for a foreign matterId", async () => {
-    attach.mockRejectedValueOnce(new ForbiddenError("Та энэ хэргийг харах эрхгүй."));
+  it("returns 404 for a foreign matterId (assertOwnedMatterForAi reports unowned as not found), without leaking existence", async () => {
+    attach.mockRejectedValueOnce(new NotFoundError("Matter", "matter-other"));
     const response = await POST(upload({ matterId: "matter-other" }));
-    expect(response.status).toBe(403);
+    expect(response.status).toBe(404);
   });
 
   it("leaves plain uploads unchanged (no matterId)", async () => {
