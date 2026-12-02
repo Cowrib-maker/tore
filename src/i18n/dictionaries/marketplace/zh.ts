@@ -198,6 +198,7 @@ export const marketplaceZh: MarketplaceDictionary = {
     legalAiHelp:
       "提出法律问题、获取法律信息，并在需要时联系专业律师。",
     legalAiCta: "获取法律帮助 →",
+    mattersHelp: "按案件整理的研究、AI 对话和已保存结论。",
     emailTitle: "邮箱确认",
     emailConfirmed: "您的邮箱地址已确认。",
     emailPending: "请按提示确认邮箱，以保障账户安全。",

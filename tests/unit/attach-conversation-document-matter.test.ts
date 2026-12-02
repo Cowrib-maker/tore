@@ -126,3 +126,47 @@ describe("attachConversationDocumentUseCase — Matter-scoped first upload", () 
     expect(Object.keys(h.created[0]!)).not.toContain("matterId");
   });
 });
+
+/**
+ * Regression (Preview E2E, 2026-12-01): a storage failure (read-only
+ * /var/task/.data on Vercel) happened AFTER the new conversation had been
+ * created, leaving an empty conversation linked to the Matter.
+ */
+describe("attachConversationDocumentUseCase — no orphan conversation on failure", () => {
+  it("creates no conversation when the storage write fails", async () => {
+    const h = harness();
+    (h.fileStorage.upload as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      Object.assign(new Error("ENOENT: no such file or directory, mkdir '/var/task/.data'"), { code: "ENOENT" }),
+    );
+    await expect(
+      attachConversationDocumentUseCase({ ...file, matterId: "matter-1" }, { ...h, assertMatterAccess: async () => undefined }),
+    ).rejects.toThrow(/ENOENT/);
+    expect(h.created).toEqual([]);
+  });
+
+  it("removes the stored file when creating the new conversation fails", async () => {
+    const h = harness();
+    (h.store as unknown as { createConversation: () => Promise<never> }).createConversation = async () => {
+      throw new Error("db down");
+    };
+    await expect(attachConversationDocumentUseCase(file, h)).rejects.toThrow("db down");
+    expect(h.fileStorage.upload).toHaveBeenCalledTimes(1);
+    expect(h.fileStorage.delete).toHaveBeenCalledWith("legal-ai-document/user-1/x.txt");
+  });
+
+  it("checks an existing conversation's ownership before any file is stored", async () => {
+    const h = harness({ existing: [] });
+    await expect(
+      attachConversationDocumentUseCase({ ...file, conversationId: "conv-of-someone-else" }, h),
+    ).rejects.toMatchObject({ statusCode: 404 });
+    expect(h.fileStorage.upload).not.toHaveBeenCalled();
+    expect(h.created).toEqual([]);
+  });
+
+  it("still attaches to an owned existing conversation without creating a new one", async () => {
+    const h = harness({ existing: ["conv-1"] });
+    const result = await attachConversationDocumentUseCase({ ...file, conversationId: "conv-1" }, h);
+    expect(result.conversationId).toBe("conv-1");
+    expect(h.created).toEqual([]);
+  });
+});

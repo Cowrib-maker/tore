@@ -117,14 +117,11 @@ export async function attachConversationDocumentUseCase(
     throw new ValidationError(emptyExtractMessage(validated.format));
   }
 
-  const conversation = await resolveOwnedConversation(
-    input.userId,
-    input.conversationId,
-    input.caseFileId,
-    matterId,
-    input.fileName,
-    deps.store,
-  );
+  // An existing conversation is ownership-checked BEFORE anything is stored,
+  // so a foreign conversationId never causes a file write.
+  const existingConversation = input.conversationId
+    ? await requireOwnedConversation(input.userId, input.conversationId, deps.store)
+    : null;
 
   const stored = await deps.fileStorage.upload({
     purpose: "legal-ai-document",
@@ -135,6 +132,21 @@ export async function attachConversationDocumentUseCase(
   });
 
   try {
+    // A NEW conversation is created only after the file is safely stored:
+    // a storage failure (e.g. a read-only filesystem, a blob outage) must
+    // not leave an empty conversation behind -- linked to a Matter, it
+    // would show up there as an AI chat with no messages and no document.
+    const conversation =
+      existingConversation ??
+      (await deps.store.createConversation({
+        userId: input.userId,
+        title: input.fileName.slice(0, 80),
+        caseFileId: input.caseFileId,
+        // Already ownership-verified above; undefined keeps non-matter
+        // uploads exactly as before.
+        ...(matterId ? { matterId } : {}),
+      }));
+
     const document = await deps.store.createConversationDocument({
       conversationId: conversation.id,
       userId: input.userId,
@@ -215,25 +227,11 @@ function normalizeExtract(
   return extracted;
 }
 
-async function resolveOwnedConversation(
+async function requireOwnedConversation(
   userId: string,
-  conversationId: string | undefined,
-  caseFileId: string | undefined,
-  matterId: string | undefined,
-  fileName: string,
+  conversationId: string,
   store: LegalAiStore,
 ) {
-  if (!conversationId) {
-    return store.createConversation({
-      userId,
-      title: fileName.slice(0, 80),
-      caseFileId,
-      // Already ownership-verified above; undefined keeps non-matter uploads
-      // exactly as before.
-      ...(matterId ? { matterId } : {}),
-    });
-  }
-
   const existing = await store.findOwnedConversation(conversationId, userId);
   if (!existing) {
     throw new LegalAiError("Яриа олдсонгүй.", 404);

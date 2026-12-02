@@ -15,6 +15,25 @@ import { LegalAiDutyNotice } from "@/components/legal-ai/legal-ai-duty-notice";
 import { useLegalAiChatSession } from "@/components/legal-ai/use-legal-ai-chat-session";
 
 const HIDDEN_PATH_PREFIX = "/legal-ai";
+/** Inside one Matter (overview, its AI chat, a saved finding). */
+const MATTER_SCOPED_PATH = /^\/matters\/(?!new(?:\/|$))[^/]+(?:\/|$)/;
+
+/**
+ * Where the generic floating chat must not render:
+ * - "/" and "/legal-ai*": the full Legal AI is already on the page.
+ * - inside a Matter: a chat opened from this widget is NOT linked to the
+ *   Matter, so its answers could never be saved there as findings. The
+ *   Matter page offers its own Matter AI chat and Research instead, so
+ *   hiding the widget keeps one, Matter-aware AI entry point per page.
+ */
+export function shouldHideFloatingLegalAi(pathname: string | null): boolean {
+  if (!pathname) return true;
+  return (
+    pathname === "/" ||
+    pathname.startsWith(HIDDEN_PATH_PREFIX) ||
+    MATTER_SCOPED_PATH.test(pathname)
+  );
+}
 
 export function FloatingLegalAiWidget() {
   const pathname = usePathname();
@@ -42,11 +61,7 @@ export function FloatingLegalAiWidget() {
 
   // usePathname() can be null during SSR; never render the chrome until the
   // path is known, otherwise "/" SSR may emit the FAB and the client removes it.
-  if (
-    !pathname ||
-    pathname === "/" ||
-    pathname.startsWith(HIDDEN_PATH_PREFIX)
-  ) {
+  if (shouldHideFloatingLegalAi(pathname)) {
     return null;
   }
 

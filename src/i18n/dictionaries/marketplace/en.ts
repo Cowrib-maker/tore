@@ -203,6 +203,7 @@ export const marketplaceEn: MarketplaceDictionary = {
     legalAiHelp:
       "Ask a legal question, get legal information, and connect with a professional lawyer when you need one.",
     legalAiCta: "Get legal help →",
+    mattersHelp: "Research, AI chats and saved findings, organised by matter.",
     emailTitle: "Email confirmation",
     emailConfirmed: "Your email address is confirmed.",
     emailPending: "Confirm your email when prompted to keep your account secure.",

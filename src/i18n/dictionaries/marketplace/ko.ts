@@ -199,6 +199,7 @@ export const marketplaceKo: MarketplaceDictionary = {
     legalAiHelp:
       "법률 질문을 하고 법률 정보를 받으며, 필요할 때 전문 변호사와 연결됩니다.",
     legalAiCta: "법률 도움 받기 →",
+    mattersHelp: "사건별로 정리된 리서치, AI 대화, 저장된 결론.",
     emailTitle: "이메일 확인",
     emailConfirmed: "이메일 주소가 확인되었습니다.",
     emailPending: "계정 보안을 위해 안내에 따라 이메일을 확인해 주십시오.",
