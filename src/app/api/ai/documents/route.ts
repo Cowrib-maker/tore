@@ -71,14 +71,15 @@ export async function POST(request: Request) {
       typeof conversationIdRaw === "string" && conversationIdRaw.trim()
         ? conversationIdRaw.trim()
         : undefined;
-    // Matter-scoped first upload (matter chat with no conversation yet):
-    // same contract as /api/ai/chat's matterId — only for a brand-new
-    // conversation, and only after server-side ownership verification
-    // (done inside the use case via assertMatterAccess, before any
-    // extraction or storage). An unowned/unknown matterId fails the upload.
+    // Matter-scoped upload — same contract as /api/ai/chat's matterId. The
+    // use case verifies Matter access (assertMatterAccess) and, for an
+    // existing conversationId, that the conversation is bound to exactly
+    // this Matter — all before extraction, storage or any record. A new
+    // conversation is linked to it. An unowned/unknown matterId or a
+    // cross-Matter/general conversation fails the upload with 404.
     const matterIdRaw = formData.get("matterId");
     const matterId =
-      !conversationId && typeof matterIdRaw === "string" && matterIdRaw.trim()
+      typeof matterIdRaw === "string" && matterIdRaw.trim()
         ? matterIdRaw.trim()
         : undefined;
 

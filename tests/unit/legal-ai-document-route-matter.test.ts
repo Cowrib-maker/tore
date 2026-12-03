@@ -84,11 +84,23 @@ describe("POST /api/ai/documents — matter-scoped first upload", () => {
     expect(assertOwnedMatterForAi).toHaveBeenCalledWith(actor, "matter-1");
   });
 
-  it("drops matterId when an existing conversationId is sent", async () => {
+  it("keeps matterId with an existing conversationId so the use case enforces the Matter binding", async () => {
     await POST(upload({ conversationId: "conv-1", matterId: "matter-1" }));
-    const [input] = attach.mock.calls[0]! as [{ matterId?: string; conversationId?: string }];
+    const [input, deps] = attach.mock.calls[0]! as [
+      { matterId?: string; conversationId?: string },
+      AttachConversationDocumentDeps,
+    ];
     expect(input.conversationId).toBe("conv-1");
-    expect(input.matterId).toBeUndefined();
+    expect(input.matterId).toBe("matter-1");
+    await deps.assertMatterAccess!("matter-1");
+    expect(assertOwnedMatterForAi).toHaveBeenCalledWith(actor, "matter-1");
+  });
+
+  it("returns the same 404 for a cross-Matter or general conversation (binding rejected in the use case)", async () => {
+    const { LegalAiError } = await import("@/application/ai/legal-ai.errors");
+    attach.mockRejectedValueOnce(new LegalAiError("Яриа олдсонгүй.", 404));
+    const response = await POST(upload({ conversationId: "conv-other-matter", matterId: "matter-1" }));
+    expect(response.status).toBe(404);
   });
 
   it("returns 404 for a foreign matterId (assertOwnedMatterForAi reports unowned as not found), without leaking existence", async () => {

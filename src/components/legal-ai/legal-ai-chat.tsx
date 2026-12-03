@@ -272,9 +272,15 @@ export function LegalAiChat({
   // Best-effort: silently empty for a guest (401) or on any network error —
   // "no history to show" is always a safe, honest fallback, never an error
   // banner for a feature that's purely a convenience.
+  const historyMatterId = matterContext?.id;
   useEffect(() => {
     let cancelled = false;
-    void fetch("/api/ai/conversations", { credentials: "include" })
+    // Server-scoped by context: a Matter chat lists only that Matter's
+    // conversations; the general chat lists only general ones.
+    const historyUrl = historyMatterId
+      ? `/api/ai/conversations?matterId=${encodeURIComponent(historyMatterId)}`
+      : "/api/ai/conversations";
+    void fetch(historyUrl, { credentials: "include" })
       .then(async (response) => {
         if (!response.ok) return null;
         return (await response.json()) as {
@@ -293,7 +299,7 @@ export function LegalAiChat({
     // Re-fetched only on mount and when the active conversation changes
     // (a new conversation was just created, or a different one was opened)
     // — not on every message, which would be wasteful.
-  }, [conversationId]);
+  }, [conversationId, historyMatterId]);
 
   const scrollTranscriptToBottom = useCallback((behavior: ScrollBehavior = "smooth") => {
     const el = transcriptRef.current;
@@ -401,11 +407,11 @@ export function LegalAiChat({
     formData.append("file", file);
     if (conversationIdRef.current) {
       formData.append("conversationId", conversationIdRef.current);
-    } else if (matterContext) {
-      // First action in a Matter chat is an upload: the conversation it
-      // creates must be linked to the Matter (re-verified server-side),
-      // since later chat turns reuse that conversationId and never resend
-      // matterId.
+    }
+    if (matterContext) {
+      // Always sent in a Matter chat: a new conversation is linked to this
+      // Matter, and an existing one must already be bound to it — both
+      // enforced server-side (/api/ai/documents).
       formData.append("matterId", matterContext.id);
     }
 
@@ -580,12 +586,10 @@ export function LegalAiChat({
         body: JSON.stringify({
           message: text,
           conversationId: conversationIdRef.current,
-          // Only meaningful for a brand-new conversation -- the server
-          // ignores this once conversationId is set, since an existing
-          // conversation's Matter link was already persisted at creation.
-          ...(matterContext && !conversationIdRef.current
-            ? { matterId: matterContext.id }
-            : {}),
+          // Always sent in a Matter chat: links a new conversation to this
+          // Matter, and makes the server reject an existing conversation
+          // that is not bound to exactly this Matter (/api/ai/chat).
+          ...(matterContext ? { matterId: matterContext.id } : {}),
         }),
         signal: controller.signal,
       });
@@ -734,6 +738,11 @@ export function LegalAiChat({
       onNavigate={() => setMobileNavOpen(false)}
       conversations={recentConversations}
       activeConversationId={conversationId}
+      conversationHrefBase={
+        matterContext
+          ? `/matters/${encodeURIComponent(matterContext.id)}/ai`
+          : LEGAL_AI_PATH
+      }
     />
   );
 
@@ -1061,11 +1070,15 @@ function LegalAiSidebar({
   onNavigate,
   conversations,
   activeConversationId,
+  conversationHrefBase,
 }: {
   onNewConversation: () => void;
   onNavigate: () => void;
   conversations: { id: string; title: string | null; updatedAt: string }[];
   activeConversationId?: string;
+  /** Page that reopens a listed conversation in the SAME context it was
+   * listed in: the Matter AI page for a Matter's history, else /legal-ai. */
+  conversationHrefBase: string;
 }) {
   return (
     <div className="flex h-full w-full flex-col bg-[#0B1F3A] text-[#F7FAF8]">
@@ -1111,7 +1124,7 @@ function LegalAiSidebar({
               {conversations.map((conversation) => (
                 <Link
                   key={conversation.id}
-                  href={`${LEGAL_AI_PATH}?conversationId=${conversation.id}`}
+                  href={`${conversationHrefBase}?conversationId=${encodeURIComponent(conversation.id)}`}
                   onClick={onNavigate}
                   className={cn(
                     "block truncate rounded-lg px-2.5 py-1.5 text-[13px] text-white/70 transition hover:bg-white/8 hover:text-white",

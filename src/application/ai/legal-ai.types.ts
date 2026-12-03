@@ -54,10 +54,11 @@ export type LegalAiCreateTurnInput = {
   caseFileId?: string;
   /** Set only after the HTTP layer verifies Matter.ownerId === userId.
    * Unlike caseFileId this is not restricted to LAWYER actors — Matter is a
-   * generic, any-role container. Only consumed when starting a brand-new
-   * conversation (see legal-ai.service.ts resolveConversation); an existing
-   * conversation's matterId is already persisted and is never re-derived
-   * from client input. */
+   * generic, any-role container. For a brand-new conversation it becomes
+   * the persisted link. For an existing conversation it is a REQUIRED
+   * binding: the persisted matterId must equal it exactly (a general
+   * conversation never matches), otherwise the turn fails with 404 before
+   * any quota, provider call or write. It never re-links a conversation. */
   matterId?: string;
   /** TORE Matter Legal Research V1 — set only by researchMatterForActor
    * after requireOwnedMatter has verified the actor owns `matterId`. Never
@@ -162,13 +163,19 @@ export type LegalAiStore = {
      * (see assertOwnedMatterForAi). Mirrors caseFileId's own contract. */
     matterId?: string;
   }): Promise<LegalAiConversation>;
+  /** General-context conversations of a CaseFile (Matter-bound ones are
+   * never listed here — they belong to their Matter's context only). */
   listOwnedCaseConversations(
     userId: string,
     caseFileId: string,
   ): Promise<LegalAiCaseConversationSummary[]>;
+  /** Scoped by persisted context: `matterId: null` lists general
+   * conversations only; a matterId lists only that Matter's. Required, so
+   * every caller states which context it is listing. */
   listOwnedRecentConversations(
     userId: string,
     take: number,
+    scope: { matterId: string | null },
   ): Promise<LegalAiRecentConversationSummary[]>;
   updateQuestionThread(input: {
     conversationId: string;

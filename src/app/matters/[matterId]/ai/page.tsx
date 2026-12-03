@@ -17,8 +17,9 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
  * Matter-context Legal AI — reuses LegalAiChat/useLegalAiChatSession's
  * existing streaming, citations, entitlement and document-upload behavior
  * unchanged; the only new behavior is the `matterContext` prop (a visible
- * "Хэрэг: ..." banner) and the matterId sent on the FIRST message of a new
- * conversation (see /api/ai/chat's ownership re-verification). Rendering
+ * "Хэрэг: ..." banner) and the matterId sent with EVERY turn and upload
+ * (the server verifies Matter access and, for an existing conversation,
+ * its exact Matter binding — see matter-conversation-binding.ts). Rendering
  * this page creates nothing and consumes no entitlement — the underlying
  * AIConversation row is created lazily on first send, exactly like every
  * other Legal AI conversation.
@@ -72,11 +73,16 @@ export default async function MatterAiPage({
   let ownedConversationId: string | undefined;
   if (conversationId) {
     try {
-      const history = await getLegalAiService().getConversationMessages(
+      // Owned by this user AND bound to exactly this Matter, checked once
+      // before any message or document metadata is loaded. A general
+      // conversation, another Matter's conversation, or someone else's all
+      // fall back to the empty state below without revealing which.
+      const view = await getLegalAiService().getMatterConversationView(
         session.user.id,
+        matter.id,
         conversationId,
       );
-      initialMessages = history
+      initialMessages = view.messages
         .filter((item) => item.role === "USER" || item.role === "ASSISTANT")
         .map((item) => ({
           // The id only enables "Хэрэгт хадгалах" on reopened answers; the
@@ -85,13 +91,10 @@ export default async function MatterAiPage({
           role: item.role as "USER" | "ASSISTANT",
           content: item.content,
         }));
-      initialAttachedDocuments = await getLegalAiService().getConversationDocumentMetas(
-        session.user.id,
-        conversationId,
-      );
+      initialAttachedDocuments = view.documents;
       ownedConversationId = conversationId;
     } catch {
-      // Conversation missing or not owned by this user — fall back to empty state.
+      // Missing, not owned, or not bound to this Matter — empty state.
     }
   }
 

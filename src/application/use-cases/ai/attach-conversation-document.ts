@@ -1,4 +1,9 @@
 import { LegalAiError } from "@/application/ai/legal-ai.errors";
+import {
+  assertConversationContext,
+  assertConversationUsable,
+  assertSingleConversationContext,
+} from "@/application/ai/matter-conversation-binding";
 import type { LegalAiStore } from "@/application/ai/legal-ai.types";
 import { assertValidLegalAiDocumentUpload } from "@/application/ai/document-upload-validation";
 import {
@@ -17,10 +22,10 @@ export type AttachConversationDocumentInput = {
   conversationId?: string;
   caseFileId?: string;
   /**
-   * Matter to link a NEW conversation to (matter-scoped upload as the first
-   * action of a matter chat). Mirrors /api/ai/chat: ignored when
-   * conversationId is set — an existing conversation's Matter link is never
-   * re-derived. Only honored after deps.assertMatterAccess succeeds.
+   * Matter context of the upload. Always requires deps.assertMatterAccess
+   * to succeed first. With conversationId: that conversation must be bound
+   * to exactly this Matter (never re-linked). Without: the new conversation
+   * is linked to it. Mirrors /api/ai/chat.
    */
   matterId?: string;
   fileName: string;
@@ -44,8 +49,8 @@ export type AttachConversationDocumentDeps = {
   extractor: LegalAiDocumentExtractor;
   /**
    * Server-side Matter ownership check (assertOwnedMatterForAi). Required
-   * whenever a new conversation is to be linked to input.matterId — without
-   * it the link is refused, so a Matter can never be attached unverified.
+   * whenever input.matterId is set — without it the upload is refused, so
+   * a Matter context is never accepted unverified.
    */
   assertMatterAccess?: (matterId: string) => Promise<void>;
 };
@@ -82,14 +87,33 @@ export async function attachConversationDocumentUseCase(
     body: input.body,
   });
 
-  // Verified before any extraction/storage work, and only for a brand-new
-  // conversation (an existing conversation keeps whatever link it has).
-  const matterId = input.conversationId ? undefined : input.matterId;
+  // Single-context invariant: an upload naming both a Case and a Matter is
+  // rejected before any access check, extraction, storage or record.
+  assertSingleConversationContext(input);
+
+  // Matter context: the actor's access to the Matter is verified first,
+  // before any extraction, storage or record.
+  const matterId = input.matterId;
   if (matterId) {
     if (!deps.assertMatterAccess) {
       throw new Error("attachConversationDocumentUseCase: matterId requires assertMatterAccess");
     }
     await deps.assertMatterAccess(matterId);
+  }
+
+  // An existing conversation must be owned by the caller and its persisted
+  // context must equal this request's: a Matter conversation only with that
+  // same matterId (a general upload never reaches it), a general one only
+  // without any matterId. Checked before extraction, so a foreign or
+  // wrong-context conversationId never causes a file write or a document
+  // record. Never re-links an existing conversation.
+  const existingConversation = input.conversationId
+    ? await requireOwnedConversation(input.userId, input.conversationId, deps.store)
+    : null;
+  if (existingConversation) {
+    assertConversationContext(existingConversation, matterId ?? null);
+    // A legacy Case+Matter conversation takes no new document (409).
+    assertConversationUsable(existingConversation);
   }
 
   // Extractors (e.g. unpdf/pdf.js for PDFs) may detach or transfer the
@@ -116,12 +140,6 @@ export async function attachConversationDocumentUseCase(
   if (normalized.status === "OK" && !normalized.text) {
     throw new ValidationError(emptyExtractMessage(validated.format));
   }
-
-  // An existing conversation is ownership-checked BEFORE anything is stored,
-  // so a foreign conversationId never causes a file write.
-  const existingConversation = input.conversationId
-    ? await requireOwnedConversation(input.userId, input.conversationId, deps.store)
-    : null;
 
   const stored = await deps.fileStorage.upload({
     purpose: "legal-ai-document",

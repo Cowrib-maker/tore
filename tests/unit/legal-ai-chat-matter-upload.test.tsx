@@ -132,16 +132,18 @@ describe("LegalAiChat — Matter chat whose first action is an attachment", () =
     expect(uploads[0]!.get("matterId")).toBe("matter-1");
     expect(uploads[0]!.get("conversationId")).toBeNull();
 
-    // A second attachment reuses the conversation and never resends matterId.
+    // Later attachments and turns reuse the conversation AND keep sending
+    // matterId, so the server can enforce that the conversation is bound
+    // to exactly this Matter (it never re-links it).
     await attach(container, "second.docx");
     await waitFor(() => expect(uploads).toHaveLength(2));
     expect(uploads[1]!.get("conversationId")).toBe("conv-from-upload");
-    expect(uploads[1]!.get("matterId")).toBeNull();
+    expect(uploads[1]!.get("matterId")).toBe("matter-1");
 
     await send("Энэ гэрээг шалгана уу");
     await waitFor(() => expect(chats).toHaveLength(1));
     expect(chats[0]!.conversationId).toBe("conv-from-upload");
-    expect(chats[0]!.matterId).toBeUndefined();
+    expect(chats[0]!.matterId).toBe("matter-1");
 
     // The answer on the Matter-linked conversation can be saved to the Matter.
     expect(await screen.findByRole("button", { name: "Хэрэгт хадгалах" })).not.toBeNull();
