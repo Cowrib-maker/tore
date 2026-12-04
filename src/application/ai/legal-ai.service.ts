@@ -22,7 +22,7 @@ import { formatAuthorityConflictBlock } from "@/application/ai/legal-ai-authorit
 import { formatTemporalValidityBlock } from "@/application/ai/legal-ai-temporal-validity-block";
 import { guardUngroundedCitations } from "@/application/ai/ungrounded-citation-guard";
 import {
-  MISSING_LEGAL_SOURCE_MESSAGE,
+  missingSourceUserMessage,
   resolveLegalAuthorities,
   type ResolvedLegalAuthority,
 } from "@/application/ai/resolve-legal-authorities";
@@ -540,7 +540,7 @@ export class LegalAiService {
       foreignLegalScope && !foreignLegalScope.comparativeWithMn
         ? undefined
         : authorities.kind === "empty" && authorities.retrievalInvoked
-          ? MISSING_LEGAL_SOURCE_MESSAGE
+          ? missingSourceUserMessage(authorities) ?? undefined
           : undefined;
 
     const reasoningPlan = this.prepareReasoningPlan(
@@ -736,8 +736,10 @@ export class LegalAiService {
     const assistantMessage =
       await this.dependencies.store.createAssistantMessage({
         conversationId: input.conversationId,
-        content:
+        content: guardUngroundedCitations(
           completion.content.trim() || "Хариу боловсруулах явцад алдаа гарлаа.",
+          undefined,
+        ).content,
         provider: completion.provider,
         model: completion.model,
         inputTokens: completion.inputTokens,
@@ -860,7 +862,7 @@ export class LegalAiService {
       : undefined;
     const missingLegalSourceMessage =
       authorities.kind === "empty" && authorities.retrievalInvoked
-        ? MISSING_LEGAL_SOURCE_MESSAGE
+        ? missingSourceUserMessage(authorities) ?? undefined
         : undefined;
 
     const reasoningPlan = this.prepareReasoningPlan(message, intent, verifiedAuthorities);

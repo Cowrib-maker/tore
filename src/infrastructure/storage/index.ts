@@ -10,6 +10,17 @@ let cached: FileStorage | null = null;
 /**
  * Composition-root factory. Application/use-cases receive `FileStorage` via DI —
  * never import this factory from domain code.
+ *
+ * Deliberately never throws here (unlike an earlier version of this
+ * function): at least two callers (admin-homepage.actions.ts,
+ * verification.actions.ts) construct their deps object — and therefore call
+ * this factory — at MODULE TOP LEVEL, which Next.js evaluates during
+ * "Collecting page data" at build time, not just at request time. A throw
+ * here previously broke `next build` entirely (confirmed: Vercel build
+ * failed with "Failed to collect page data for /admin/homepage") even
+ * though the real failure only needs to surface for an actual upload
+ * request. The Vercel-runtime / local-storage guard now lives in
+ * LocalFileStorage.upload() itself instead — see its doc comment.
  */
 export function createFileStorage(): FileStorage {
   if (env.FILE_STORAGE === "s3") {

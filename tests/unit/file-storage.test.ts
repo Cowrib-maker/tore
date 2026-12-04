@@ -71,3 +71,57 @@ describe("LocalFileStorage", () => {
     });
   });
 });
+
+describe("LocalFileStorage.upload — Vercel serverless filesystem guard (regression)", () => {
+  const originalVercel = process.env.VERCEL;
+
+  afterEach(() => {
+    if (originalVercel === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = originalVercel;
+  });
+
+  const sampleUpload = {
+    purpose: "lawyer-credential" as const,
+    ownerId: "lp1",
+    fileName: "license.pdf",
+    contentType: "application/pdf",
+    body: new TextEncoder().encode("%PDF-1.4 test"),
+  };
+
+  // Reproduces the real deployed failure this guard replaces: on a Vercel
+  // preview with FILE_STORAGE unset (TORE_ALLOW_LOCAL_STORAGE=1 bypasses the
+  // boot-time assertProductionEnvGuards check), createFileStorage() silently
+  // builds a LocalFileStorage — fine by itself, since at least two callers
+  // (admin-homepage.actions.ts, verification.actions.ts) construct it at
+  // module top level, which must never throw (see createFileStorage()'s doc
+  // comment — an earlier version of this fix threw there and broke the
+  // Vercel build entirely: "Failed to collect page data for /admin/
+  // homepage"). The real failure only appears once an actual upload is
+  // attempted: `ENOENT: no such file or directory, mkdir '/var/task/.data'`
+  // — a confusing, undiagnosable 500. upload() must now fail immediately
+  // with a clear, actionable configuration error instead, without needing
+  // the real read-only filesystem to reproduce it.
+  it("throws a clear configuration error on upload() when running on Vercel, instead of attempting a doomed filesystem write", async () => {
+    process.env.VERCEL = "1";
+    const storage = new LocalFileStorage({
+      rootDir: "/var/task/.data",
+      appUrl: "http://localhost:3000",
+    });
+
+    await expect(storage.upload(sampleUpload)).rejects.toThrow(/FILE_STORAGE=s3/);
+    await expect(storage.upload(sampleUpload)).rejects.toThrow(/Vercel/);
+  });
+
+  it("still uploads normally outside Vercel (local dev) — the happy-path test above already proves this, confirmed again explicitly", async () => {
+    delete process.env.VERCEL;
+    const rootDir = await mkdtemp(path.join(tmpdir(), "tore-storage-vercel-guard-"));
+    try {
+      const storage = new LocalFileStorage({ rootDir, appUrl: "http://localhost:3000" });
+      await expect(storage.upload(sampleUpload)).resolves.toMatchObject({
+        contentType: "application/pdf",
+      });
+    } finally {
+      await rm(rootDir, { recursive: true, force: true });
+    }
+  });
+});
