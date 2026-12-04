@@ -206,6 +206,7 @@ export const marketplaceMn: MarketplaceDictionary = {
     legalAiHelp:
       "Хуулийн асуудлаа асууж, эрх зүйн мэдээлэл авч, шаардлагатай үед мэргэжлийн хуульчтай холбогдоно.",
     legalAiCta: "Хууль зүйн тусламж авах →",
+    mattersHelp: "Судалгаа, AI яриа, хадгалсан дүгнэлтээ хэрэг тус бүрээр.",
     emailTitle: "И-мэйл баталгаажуулалт",
     emailConfirmed: "И-мэйл хаяг баталгаажсан.",
     emailPending:

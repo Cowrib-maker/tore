@@ -1227,16 +1227,20 @@ describe("LegalAiService", () => {
       "matter-owned-1",
     );
 
-    await service.createTurn({
-      userId: "user-1",
-      actorRole: UserRole.CLIENT,
-      conversationId: first.conversationId,
-      matterId: "matter-attacker-supplied",
-      message: "Дараагийн асуулт",
-    });
+    // A later turn claiming a different Matter is rejected outright (it
+    // used to be silently ignored) ...
+    await expect(
+      service.createTurn({
+        userId: "user-1",
+        actorRole: UserRole.CLIENT,
+        conversationId: first.conversationId,
+        matterId: "matter-attacker-supplied",
+        message: "Дараагийн асуулт",
+      }),
+    ).rejects.toMatchObject({ statusCode: 404 });
 
-    // The stored matterId is set once at creation and never overwritten by
-    // a later turn's request body, regardless of what that body claims.
+    // ... and the stored matterId, set once at creation, is never
+    // overwritten by a later turn's request body.
     expect(store.conversations.get(first.conversationId)?.matterId).toBe(
       "matter-owned-1",
     );
@@ -1295,6 +1299,9 @@ describe("LegalAiService", () => {
       userId: "user-1",
       actorRole: UserRole.CLIENT,
       conversationId: first.conversationId,
+      // A Matter conversation is continued in its Matter context (the
+      // client always sends it; omitting it is now a 404).
+      matterId: "matter-owned-1",
       message: "Хоёр дахь асуулт",
     });
 
@@ -1349,6 +1356,9 @@ describe("LegalAiService", () => {
       userId: "user-1",
       actorRole: UserRole.CLIENT,
       conversationId: first.conversationId,
+      // A Matter conversation is continued in its Matter context (the
+      // client always sends it; omitting it is now a 404).
+      matterId: "matter-owned-1",
       message: "Хоёр дахь асуулт",
     });
 

@@ -5,6 +5,11 @@ import {
   type LegalAiSafeCitation,
 } from "@/application/ai/legal-ai-citation";
 import { LegalAiError } from "@/application/ai/legal-ai.errors";
+import {
+  assertConversationContext,
+  assertConversationUsable,
+  assertSingleConversationContext,
+} from "@/application/ai/matter-conversation-binding";
 import type { LegalCorpusRetriever } from "@/application/ai/legal-corpus";
 import {
   LegalAiCapability,
@@ -113,6 +118,10 @@ export class LegalAiService {
     if (!message) {
       throw new LegalAiError("Асуултаа оруулна уу.", 400);
     }
+    // Single-context invariant, enforced here independently of the HTTP
+    // route: a turn naming both a Case and a Matter is rejected before any
+    // lookup, classification, quota reservation, provider call or write.
+    assertSingleConversationContext(input);
 
     const capability = resolveLegalAiCapability({
       actorRole: input.actorRole,
@@ -135,6 +144,17 @@ export class LegalAiService {
       if (!existing) {
         throw new LegalAiError("Яриа олдсонгүй.", 404);
       }
+      // Context invariant: the conversation's persisted matterId must match
+      // the request's context exactly -- a Matter conversation needs that
+      // same matterId (omitting it never downgrades it to general chat) and
+      // a general conversation never runs inside a Matter. Checked before
+      // relevance classification, quota reservation, the provider call and
+      // any message write; a mismatch fails like a missing conversation.
+      assertConversationContext(existing, input.matterId ?? null);
+      // A legacy row bound to BOTH a Case and a Matter never takes a new
+      // turn (it would mix both contexts in one prompt): 409, same point in
+      // the flow -- before classification, quota or the provider call.
+      assertConversationUsable(existing);
       conversationState = {
         id: existing.id,
         questionStatus: existing.questionStatus ?? LegalQuestionStatus.NEW,
@@ -455,8 +475,10 @@ export class LegalAiService {
         ? PromptTurnKind.LEGAL
         : resolveTurnKind(pipelineDomain, intent);
 
+    // Defense in depth for the single-context invariant: a Matter-bound
+    // conversation never loads Case context into its prompt.
     const ownedCaseFileId =
-      capability === LegalAiCapability.LAWYER
+      capability === LegalAiCapability.LAWYER && !conversation.matterId
         ? (conversation.caseFileId ??
           conversationState.caseFileId ??
           input.caseFileId)
@@ -645,31 +667,21 @@ export class LegalAiService {
     });
   }
 
+  /** General-context read: a Matter-bound conversation is a 404 here. */
   async getConversationMessages(
     userId: string,
     conversationId: string,
   ): Promise<LegalAiStoredMessage[]> {
-    const conversation = await this.dependencies.store.findOwnedConversation(
-      conversationId,
-      userId,
-    );
-    if (!conversation) {
-      throw new LegalAiError("Яриа олдсонгүй.", 404);
-    }
+    await this.assertConversationInContext(userId, conversationId, null);
     return this.dependencies.store.listMessages(conversationId, HISTORY_LIMIT);
   }
 
+  /** General-context read: a Matter-bound conversation is a 404 here. */
   async getConversationDocumentMetas(
     userId: string,
     conversationId: string,
   ): Promise<LegalAiConversationDocumentMeta[]> {
-    const conversation = await this.dependencies.store.findOwnedConversation(
-      conversationId,
-      userId,
-    );
-    if (!conversation) {
-      throw new LegalAiError("Яриа олдсонгүй.", 404);
-    }
+    await this.assertConversationInContext(userId, conversationId, null);
     return this.dependencies.store.listOwnedDocumentMetas(
       conversationId,
       userId,
@@ -677,16 +689,101 @@ export class LegalAiService {
   }
 
   /**
+   * Throws the uniform 404 unless `conversationId` is owned by `userId` AND
+   * its persisted context equals `context` (null = general Legal AI, else
+   * that exact matterId). Read-only. Used by the chat route before it opens
+   * its stream and by every conversation read.
+   */
+  async assertConversationInContext(
+    userId: string,
+    conversationId: string,
+    context: string | null,
+  ): Promise<void> {
+    const conversation = await this.dependencies.store.findOwnedConversation(
+      conversationId,
+      userId,
+    );
+    assertConversationContext(conversation, context);
+  }
+
+  /**
+   * {@link assertConversationInContext} plus the single-context invariant
+   * for a conversation about to take a new turn: a legacy row bound to both
+   * a Case and a Matter fails with a 409 (it stays readable, untouched).
+   * Used by the chat route before it opens its stream.
+   */
+  async assertConversationTurnContext(
+    userId: string,
+    conversationId: string,
+    context: string | null,
+  ): Promise<void> {
+    const conversation = await this.dependencies.store.findOwnedConversation(
+      conversationId,
+      userId,
+    );
+    assertConversationContext(conversation, context);
+    if (conversation) assertConversationUsable(conversation);
+  }
+
+  /**
+   * The persisted context of a conversation the caller owns -- ONLY its
+   * matterId (null for general chat), never messages, documents or titles.
+   * Lets the general /legal-ai page route a Matter conversation to its
+   * Matter page before anything is loaded. null when missing / not owned.
+   */
+  async getOwnedConversationContext(
+    userId: string,
+    conversationId: string,
+  ): Promise<{ matterId: string | null } | null> {
+    const conversation = await this.dependencies.store.findOwnedConversation(
+      conversationId,
+      userId,
+    );
+    return conversation ? { matterId: conversation.matterId ?? null } : null;
+  }
+
+  /**
+   * Matter-scoped read of one conversation (the Matter AI page). The
+   * conversation must be owned by `userId` AND bound to exactly `matterId`;
+   * a general conversation (matterId null) or one from another Matter
+   * fails like a missing one. Messages and document metadata are loaded
+   * only after that single check. The caller must already have verified
+   * the actor's access to the Matter itself.
+   */
+  async getMatterConversationView(
+    userId: string,
+    matterId: string,
+    conversationId: string,
+  ): Promise<{
+    messages: LegalAiStoredMessage[];
+    documents: LegalAiConversationDocumentMeta[];
+  }> {
+    if (!matterId) throw new LegalAiError("Яриа олдсонгүй.", 404);
+    await this.assertConversationInContext(userId, conversationId, matterId);
+    const [messages, documents] = await Promise.all([
+      this.dependencies.store.listMessages(conversationId, HISTORY_LIMIT),
+      this.dependencies.store.listOwnedDocumentMetas(conversationId, userId),
+    ]);
+    return { messages, documents };
+  }
+
+  /**
    * Recent conversation list for reopening a prior thread — the same
    * underlying store method lawyer flows already use
    * (listOwnedRecentConversations), exposed here so citizen routes go
    * through this service instead of reaching into the store directly.
+   * Scoped by context in the query itself: `matterId` null (default) lists
+   * only general conversations; a matterId lists only that Matter's. The
+   * caller must have verified access to that Matter.
    */
   async listRecentConversations(
     userId: string,
     take = 20,
+    matterId: string | null = null,
   ): Promise<LegalAiRecentConversationSummary[]> {
-    return this.dependencies.store.listOwnedRecentConversations(userId, take);
+    return this.dependencies.store.listOwnedRecentConversations(userId, take, {
+      matterId,
+    });
   }
 
   private async completeGeneralAnswer(input: {
@@ -1140,6 +1237,8 @@ export class LegalAiService {
     // HTTP layer (assertOwnedMatterForAi) before this input reached here.
     const matterId = input.userId ? input.matterId : undefined;
     if (!input.conversationId) {
+      // Re-checked on the exact values about to be persisted.
+      assertSingleConversationContext({ caseFileId, matterId });
       return this.dependencies.store.createConversation({
         userId: input.userId,
         guestSessionId: input.guestSessionId,
@@ -1157,6 +1256,10 @@ export class LegalAiService {
     if (!existing) {
       throw new LegalAiError("Яриа олдсонгүй.", 404);
     }
+    // Re-asserted on this second read (createTurn checked the first one) so
+    // the context invariant holds for the row the turn is written to.
+    assertConversationContext(existing, input.matterId ?? null);
+    assertConversationUsable(existing);
     return existing;
   }
 

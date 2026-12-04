@@ -176,6 +176,7 @@ export type MarketplaceDictionary = {
     legalAi: string;
     legalAiHelp: string;
     legalAiCta: string;
+    mattersHelp: string;
     emailTitle: string;
     emailConfirmed: string;
     emailPending: string;

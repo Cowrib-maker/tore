@@ -185,7 +185,10 @@ export async function loadLawyerWorkspaceHome(
 
   const files = await deps.repository.listByOwnerLawyerId(actor.userId);
   const [conversations, caseConversationRows, schedule] = await Promise.all([
-    deps.store.listOwnedRecentConversations(actor.userId, CONVERSATION_FETCH),
+    // Links to the general /legal-ai page, so general conversations only.
+    deps.store.listOwnedRecentConversations(actor.userId, CONVERSATION_FETCH, {
+      matterId: null,
+    }),
     Promise.all(
       files.map((file) =>
         deps.store.listOwnedCaseConversations(actor.userId, file.id),

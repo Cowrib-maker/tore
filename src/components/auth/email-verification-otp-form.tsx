@@ -17,7 +17,7 @@ import { Label } from "@/components/ui/label";
 import {
   EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS,
   formatResendCountdown,
-} from "@/domain/services/email-verification-token";
+} from "@/domain/services/email-verification-otp-format";
 import type { Dictionary } from "@/i18n/types";
 
 const initialState: ActionState = {};

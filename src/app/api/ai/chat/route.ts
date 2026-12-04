@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { readJsonBody } from "@/application/common/read-json-body";
 import { LegalAiError } from "@/application/ai/legal-ai.errors";
 import { getLegalAiService } from "@/application/ai/create-legal-ai-service";
+import { assertSingleConversationContext } from "@/application/ai/matter-conversation-binding";
 import { guardLawyerAiHttp } from "@/application/common/guard-lawyer-ai-http";
 import { rateLimitHttpResponse } from "@/application/common/rate-limit-http";
 import { requireActor } from "@/application/common/require-actor";
@@ -114,6 +115,14 @@ export async function POST(request: Request) {
     }
 
     const body = (await readJsonBody(request)) as ChatRequest;
+    // Single-context invariant: a request naming both a Case and a Matter
+    // is a 400 before any ownership lookup, quota, provider call or write
+    // -- never resolved by silently dropping one id. (createTurn enforces
+    // the same rule on its own.)
+    assertSingleConversationContext({
+      caseFileId: typeof body.caseFileId === "string" ? body.caseFileId : null,
+      matterId: typeof body.matterId === "string" ? body.matterId : null,
+    });
     const requestedCaseFileId =
       typeof body.caseFileId === "string" ? body.caseFileId.trim() : "";
     // Citizens/guests never attach a case. Lawyers must own the CaseFile.
@@ -127,15 +136,27 @@ export async function POST(request: Request) {
 
     const requestedMatterId =
       typeof body.matterId === "string" ? body.matterId.trim() : "";
-    // Any authenticated role may attach a Matter (unlike caseFileId, which
-    // is LAWYER-only) — but only for a brand-new conversation, and only
-    // once ownership is verified below. Guests never attach a Matter.
-    const matterId =
-      actor && requestedMatterId && !body.conversationId
-        ? requestedMatterId
-        : undefined;
+    // Any authenticated role may use a Matter context (unlike caseFileId,
+    // which is LAWYER-only); guests never do. The actor's access to the
+    // Matter is verified first. Then, for an existing conversationId, its
+    // PERSISTED context must equal this request's (matterId, or none =
+    // general): a Matter conversation is never continued as general chat
+    // because matterId was omitted, and a general one never inside a
+    // Matter. Plain 404 before the stream opens -- before quota, the
+    // provider call or any message write; createTurn re-checks it too.
+    const matterId = actor && requestedMatterId ? requestedMatterId : undefined;
     if (matterId && actor) {
       await assertOwnedMatterForAi(actor, matterId);
+    }
+    if (actor && body.conversationId) {
+      if (typeof body.conversationId !== "string") {
+        throw new LegalAiError("Яриа олдсонгүй.", 404);
+      }
+      await getLegalAiService().assertConversationTurnContext(
+        actor.userId,
+        body.conversationId,
+        matterId ?? null,
+      );
     }
 
     // Ties the provider-facing AbortSignal to the incoming request's own

@@ -6,6 +6,7 @@ import {
   Calendar,
   FolderOpen,
   Home,
+  Layers,
   MessagesSquare,
   Scale,
   UserRound,
@@ -59,16 +60,22 @@ function lawyerSidebarItems(navLabels: {
   dashboard: string;
   workspace: string;
   cases: string;
+  matters: string;
+  legalAi: string;
   offerings: string;
   billing: string;
   bookings: string;
   notifications: string;
   profile: string;
 }): WorkspaceSideNavItem[] {
+  // Mirrors the shell nav (getShellI18n "lawyer"), which already lists
+  // Matters and Legal AI; this sidebar was the one place missing both.
   return [
     { key: "dashboard", icon: Home, label: navLabels.dashboard, href: "/lawyer/dashboard", active: true },
     { key: "workspace", icon: Briefcase, label: navLabels.workspace, href: "/lawyer/workspace" },
     { key: "cases", icon: FolderOpen, label: navLabels.cases, href: "/lawyer/workspace/cases" },
+    { key: "matters", icon: Layers, label: navLabels.matters, href: "/matters" },
+    { key: "legal-ai", icon: MessagesSquare, label: navLabels.legalAi, href: "/legal-ai" },
     { key: "offerings", icon: Scale, label: navLabels.offerings, href: "/lawyer/offerings" },
     { key: "billing", icon: Wallet, label: navLabels.billing, href: "/lawyer/billing" },
     { key: "bookings", icon: Calendar, label: navLabels.bookings, href: "/lawyer/bookings" },
@@ -210,6 +217,8 @@ export default async function LawyerDashboardPage() {
           dashboard: d.navDashboard,
           workspace: d.navWorkspace,
           cases: d.navCases,
+          matters: d.navMatters,
+          legalAi: d.navLegalChat,
           offerings: d.navOfferings,
           billing: d.navBilling,
           bookings: d.navBookings,

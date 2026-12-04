@@ -1072,6 +1072,7 @@ model Matter {
   owner         User             @relation("MatterOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   conversations AIConversation[]
   documents     MatterDocument[]
+  workProducts  MatterWorkProduct[]
 
   @@index([ownerId, updatedAt(sort: Desc)])
   @@map("matters")
@@ -1109,6 +1110,81 @@ model MatterDocument {
 
   @@index([matterId, createdAt])
   @@map("matter_documents")
+}
+
+/// TORE NEXT M1 -- Work Product v1 ("Matter Findings"). V1 only saves
+/// existing, already-persisted Legal AI answers: RESEARCH_MEMO (Matter
+/// Research) and AI_ANSWER (matter AI chat). Later kinds (document
+/// analysis, drafts, agent reports) are added as new enum values when their
+/// generators exist -- never as placeholders.
+enum MatterWorkProductKind {
+  RESEARCH_MEMO
+  AI_ANSWER
+}
+
+/// Fixed review lifecycle -- see matter-work-product-status.ts for the only
+/// allowed transitions. ARCHIVED is read-only until restored to DRAFT.
+enum MatterWorkProductStatus {
+  DRAFT
+  REVIEWED
+  ARCHIVED
+}
+
+/// A persistent, reviewable piece of legal work saved to a Matter. Content
+/// and citations live in immutable MatterWorkProductVersion rows, copied
+/// server-side from the source AIMessage/AICitation rows at save time
+/// (never from browser-supplied text), so a finding stays exactly as
+/// reviewed even if its source conversation is later deleted. The source
+/// ids are therefore plain attribution strings, deliberately not foreign
+/// keys. A work product never exists without its Matter (Cascade).
+model MatterWorkProduct {
+  id                   String                  @id @default(cuid())
+  matterId             String                  @map("matter_id")
+  kind                 MatterWorkProductKind
+  title                String
+  status               MatterWorkProductStatus @default(DRAFT)
+  /// The AIConversation (verified to belong to this Matter) the source came from.
+  sourceConversationId String                  @map("source_conversation_id")
+  /// The ASSISTANT AIMessage this was saved from. Unique per Matter, so the
+  /// same answer can never be saved twice (also the race-safe backstop).
+  sourceMessageId      String                  @map("source_message_id")
+  /// Attribution only, matching MatterDocument.uploadedByUserId's convention.
+  createdByUserId      String                  @map("created_by_user_id")
+  reviewedByUserId     String?                 @map("reviewed_by_user_id")
+  reviewedAt           DateTime?               @map("reviewed_at")
+  archivedAt           DateTime?               @map("archived_at")
+  createdAt            DateTime                @default(now()) @map("created_at")
+  updatedAt            DateTime                @updatedAt @map("updated_at")
+
+  matter   Matter                     @relation(fields: [matterId], references: [id], onDelete: Cascade)
+  versions MatterWorkProductVersion[]
+
+  @@unique([matterId, sourceMessageId])
+  @@index([matterId, createdAt(sort: Desc)])
+  @@map("matter_work_products")
+}
+
+/// Immutable content snapshot of a MatterWorkProduct. V1 writes exactly one
+/// version (versionNumber 1) at save time; later milestones append versions
+/// for edits instead of rewriting history.
+model MatterWorkProductVersion {
+  id              String      @id @default(cuid())
+  workProductId   String      @map("work_product_id")
+  versionNumber   Int         @map("version_number")
+  content         String      @db.Text
+  /// Frozen MatterWorkProductCitation[] snapshot (see
+  /// src/domain/entities/matter-work-product.ts). Client-safe fields only:
+  /// never archive hashes, storage keys or engine node ids.
+  citations       Json
+  provider        AIProvider?
+  model           String?
+  createdByUserId String      @map("created_by_user_id")
+  createdAt       DateTime    @default(now()) @map("created_at")
+
+  workProduct MatterWorkProduct @relation(fields: [workProductId], references: [id], onDelete: Cascade)
+
+  @@unique([workProductId, versionNumber])
+  @@map("matter_work_product_versions")
 }
 
 model AIMessage {

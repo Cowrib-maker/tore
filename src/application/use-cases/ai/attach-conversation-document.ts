@@ -1,4 +1,9 @@
 import { LegalAiError } from "@/application/ai/legal-ai.errors";
+import {
+  assertConversationContext,
+  assertConversationUsable,
+  assertSingleConversationContext,
+} from "@/application/ai/matter-conversation-binding";
 import type { LegalAiStore } from "@/application/ai/legal-ai.types";
 import { assertValidLegalAiDocumentUpload } from "@/application/ai/document-upload-validation";
 import {
@@ -16,6 +21,13 @@ export type AttachConversationDocumentInput = {
   userId: string;
   conversationId?: string;
   caseFileId?: string;
+  /**
+   * Matter context of the upload. Always requires deps.assertMatterAccess
+   * to succeed first. With conversationId: that conversation must be bound
+   * to exactly this Matter (never re-linked). Without: the new conversation
+   * is linked to it. Mirrors /api/ai/chat.
+   */
+  matterId?: string;
   fileName: string;
   contentType: string;
   body: Uint8Array;
@@ -35,6 +47,12 @@ export type AttachConversationDocumentDeps = {
   store: LegalAiStore;
   fileStorage: FileStorage;
   extractor: LegalAiDocumentExtractor;
+  /**
+   * Server-side Matter ownership check (assertOwnedMatterForAi). Required
+   * whenever input.matterId is set — without it the upload is refused, so
+   * a Matter context is never accepted unverified.
+   */
+  assertMatterAccess?: (matterId: string) => Promise<void>;
 };
 
 const FAILED_PDF_MESSAGE =
@@ -69,6 +87,35 @@ export async function attachConversationDocumentUseCase(
     body: input.body,
   });
 
+  // Single-context invariant: an upload naming both a Case and a Matter is
+  // rejected before any access check, extraction, storage or record.
+  assertSingleConversationContext(input);
+
+  // Matter context: the actor's access to the Matter is verified first,
+  // before any extraction, storage or record.
+  const matterId = input.matterId;
+  if (matterId) {
+    if (!deps.assertMatterAccess) {
+      throw new Error("attachConversationDocumentUseCase: matterId requires assertMatterAccess");
+    }
+    await deps.assertMatterAccess(matterId);
+  }
+
+  // An existing conversation must be owned by the caller and its persisted
+  // context must equal this request's: a Matter conversation only with that
+  // same matterId (a general upload never reaches it), a general one only
+  // without any matterId. Checked before extraction, so a foreign or
+  // wrong-context conversationId never causes a file write or a document
+  // record. Never re-links an existing conversation.
+  const existingConversation = input.conversationId
+    ? await requireOwnedConversation(input.userId, input.conversationId, deps.store)
+    : null;
+  if (existingConversation) {
+    assertConversationContext(existingConversation, matterId ?? null);
+    // A legacy Case+Matter conversation takes no new document (409).
+    assertConversationUsable(existingConversation);
+  }
+
   // Extractors (e.g. unpdf/pdf.js for PDFs) may detach or transfer the
   // underlying ArrayBuffer as a side effect of parsing. `input.body` must
   // still be valid for the storage write further down, so the extractor
@@ -94,14 +141,6 @@ export async function attachConversationDocumentUseCase(
     throw new ValidationError(emptyExtractMessage(validated.format));
   }
 
-  const conversation = await resolveOwnedConversation(
-    input.userId,
-    input.conversationId,
-    input.caseFileId,
-    input.fileName,
-    deps.store,
-  );
-
   const stored = await deps.fileStorage.upload({
     purpose: "legal-ai-document",
     ownerId: input.userId,
@@ -111,6 +150,21 @@ export async function attachConversationDocumentUseCase(
   });
 
   try {
+    // A NEW conversation is created only after the file is safely stored:
+    // a storage failure (e.g. a read-only filesystem, a blob outage) must
+    // not leave an empty conversation behind -- linked to a Matter, it
+    // would show up there as an AI chat with no messages and no document.
+    const conversation =
+      existingConversation ??
+      (await deps.store.createConversation({
+        userId: input.userId,
+        title: input.fileName.slice(0, 80),
+        caseFileId: input.caseFileId,
+        // Already ownership-verified above; undefined keeps non-matter
+        // uploads exactly as before.
+        ...(matterId ? { matterId } : {}),
+      }));
+
     const document = await deps.store.createConversationDocument({
       conversationId: conversation.id,
       userId: input.userId,
@@ -191,21 +245,11 @@ function normalizeExtract(
   return extracted;
 }
 
-async function resolveOwnedConversation(
+async function requireOwnedConversation(
   userId: string,
-  conversationId: string | undefined,
-  caseFileId: string | undefined,
-  fileName: string,
+  conversationId: string,
   store: LegalAiStore,
 ) {
-  if (!conversationId) {
-    return store.createConversation({
-      userId,
-      title: fileName.slice(0, 80),
-      caseFileId,
-    });
-  }
-
   const existing = await store.findOwnedConversation(conversationId, userId);
   if (!existing) {
     throw new LegalAiError("Яриа олдсонгүй.", 404);

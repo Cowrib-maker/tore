@@ -167,7 +167,7 @@ describe("assertOwnedMatterForAi — the AI-attach security boundary", () => {
     const matter = await createMatterForActor(owner, { title: "Хэрэг" }, repository);
     await expect(
       assertOwnedMatterForAi(attacker, matter.id, repository),
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
   it("blocks a guessed, non-existent matterId the same way as an unowned one", async () => {
@@ -175,6 +175,23 @@ describe("assertOwnedMatterForAi — the AI-attach security boundary", () => {
     await expect(
       assertOwnedMatterForAi(owner, "matter-guessed-id", repository),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("does not reveal that someone else's Matter exists: unowned and missing fail identically", async () => {
+    const { repository } = fakeMatterRepository();
+    const matter = await createMatterForActor(owner, { title: "Хэрэг" }, repository);
+    const unowned = await assertOwnedMatterForAi(attacker, matter.id, repository).catch((e: unknown) => e);
+    const missing = await assertOwnedMatterForAi(attacker, "matter-guessed-id", repository).catch((e: unknown) => e);
+    const shape = (e: unknown) => {
+      const err = e as { code: string; statusCode: number; message: string };
+      return {
+        code: err.code,
+        statusCode: err.statusCode,
+        message: err.message.replaceAll(matter.id, "<id>").replaceAll("matter-guessed-id", "<id>"),
+      };
+    };
+    expect(shape(unowned)).toEqual(shape(missing));
+    expect(shape(unowned).statusCode).toBe(404);
   });
 
   it("performs only a read (findById) — no write, no entitlement side effect — so opening a Matter AI page never consumes a question", async () => {

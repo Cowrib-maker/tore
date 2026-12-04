@@ -24,6 +24,7 @@ export { emailVerificationTokenRepository } from "./prisma-email-verification-to
 export { caseFileRepository } from "./prisma-case-file-repository";
 export { matterRepository } from "./prisma-matter-repository";
 export { matterDocumentRepository } from "./prisma-matter-document-repository";
+export { matterWorkProductRepository } from "./prisma-matter-work-product-repository";
 export { caseAiAnalysisRepository } from "./prisma-case-ai-analysis-repository";
 export { caseTimelineRepository } from "./prisma-case-timeline-repository";
 export { caseDraftRepository } from "./prisma-case-draft-repository";
