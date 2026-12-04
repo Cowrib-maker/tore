@@ -44,11 +44,43 @@ function directive(source: string): "client" | "server" | null {
   return null;
 }
 
-function resolveLocal(fromFile: string, spec: string): string | null {
+/**
+ * Memo for one walk over all client entries. Many entries share the same
+ * modules (ui/button, lib/utils, ...), so without it every entry re-reads and
+ * re-resolves them from disk. Created inside the test, never module-level, so
+ * nothing leaks between tests or runs; the tree is not modified while it lives.
+ */
+type WalkCache = {
+  sources: Map<string, string>;
+  /** Keyed by the absolute base path; the probe result depends on nothing else. */
+  resolutions: Map<string, string | null>;
+};
+
+function createWalkCache(): WalkCache {
+  return { sources: new Map(), resolutions: new Map() };
+}
+
+function readSource(file: string, cache: WalkCache): string {
+  let source = cache.sources.get(file);
+  if (source === undefined) {
+    source = readFileSync(file, "utf8");
+    cache.sources.set(file, source);
+  }
+  return source;
+}
+
+function resolveLocal(fromFile: string, spec: string, cache: WalkCache): string | null {
   let base: string;
   if (spec.startsWith("@/")) base = join(SRC, spec.slice(2));
   else if (spec.startsWith(".")) base = resolve(dirname(fromFile), spec);
   else return null;
+  if (cache.resolutions.has(base)) return cache.resolutions.get(base)!;
+  const resolved = probe(base);
+  cache.resolutions.set(base, resolved);
+  return resolved;
+}
+
+function probe(base: string): string | null {
   if (existsSync(base) && statSync(base).isFile()) return base;
   for (const ext of EXTENSIONS) if (existsSync(base + ext)) return base + ext;
   for (const ext of EXTENSIONS) {
@@ -62,7 +94,7 @@ function isNodeBuiltin(spec: string): boolean {
   return spec.startsWith("node:") || NODE_BUILTINS.has(spec);
 }
 
-function findViolations(entry: string): string[] {
+function findViolations(entry: string, cache: WalkCache): string[] {
   const violations: string[] = [];
   const seen = new Set<string>();
   const stack: { file: string; chain: string[] }[] = [{ file: entry, chain: [] }];
@@ -70,7 +102,7 @@ function findViolations(entry: string): string[] {
     const { file, chain } = stack.pop()!;
     if (seen.has(file)) continue;
     seen.add(file);
-    const source = readFileSync(file, "utf8");
+    const source = readSource(file, cache);
     if (file !== entry && directive(source) === "server") continue;
     const here = [...chain, relative(ROOT, file).replace(/\\/g, "/")];
     const specs: string[] = [];
@@ -81,7 +113,7 @@ function findViolations(entry: string): string[] {
         violations.push(`${here.join(" -> ")} imports "${spec}"`);
         continue;
       }
-      const next = resolveLocal(file, spec);
+      const next = resolveLocal(file, spec, cache);
       if (next) stack.push({ file: next, chain: here });
     }
   }
@@ -98,7 +130,8 @@ describe("client bundles never reach Node built-ins", () => {
   });
 
   it("no 'use client' module statically imports a Node built-in (transitively)", () => {
-    const violations = clientEntries.flatMap(findViolations);
+    const cache = createWalkCache();
+    const violations = clientEntries.flatMap((entry) => findViolations(entry, cache));
     expect([...new Set(violations)]).toEqual([]);
   });
 
