@@ -1,7 +1,7 @@
 "use client";
 
 import { fetchWithUploadTimeout, readUploadJson, UPLOAD_GENERIC_ERROR } from "@/lib/read-upload-response";
-import { useDocumentUploadQueue, type UploadOutcome } from "@/components/legal-ai/use-document-upload-queue";
+import { useDocumentUploadQueue, type UploadAttempt, type UploadOutcome } from "@/components/legal-ai/use-document-upload-queue";
 import { isNearBottom } from "@/lib/scroll-position";
 import {
   type ChangeEvent,
@@ -213,7 +213,7 @@ export function LawyerAiWorkbench({ initialConversationId, initialCaseFileId, in
   }
 
   /** One upload, run by the shared upload queue (see useDocumentUploadQueue). */
-  async function performUpload(file: File, signal: AbortSignal): Promise<UploadOutcome> {
+  async function performUpload(file: File, signal: AbortSignal, attempt: UploadAttempt): Promise<UploadOutcome> {
     const rejected = clientRejectLegalAiDocument(file);
     if (rejected) return { status: "error", message: rejected };
     setError(""); setAccessGate(null);
@@ -222,7 +222,7 @@ export function LawyerAiWorkbench({ initialConversationId, initialCaseFileId, in
     // Read the ref, not state: an earlier queued upload may have just created the conversation.
     if (conversationIdRef.current) formData.append("conversationId", conversationIdRef.current);
     else if (caseFileId) formData.append("caseFileId", caseFileId);
-    const response = await fetchWithUploadTimeout("/api/lawyer/ai/documents", { method: "POST", credentials: "include", body: formData, signal });
+    const response = await fetchWithUploadTimeout("/api/lawyer/ai/documents", { method: "POST", credentials: "include", headers: { "Idempotency-Key": attempt.idempotencyKey }, body: formData, signal });
     const data = await readUploadJson<{ error?: string; code?: string; id?: string; conversationId?: string; fileName?: string; mimeType?: string; sizeBytes?: number; extractStatus?: AttachedDocument["extractStatus"]; pageCount?: number | null; storageKey?: string; key?: string }>(response);
     if (response.status === 401) { window.location.assign(loginHrefForLegalAi()); return { status: "removed" }; }
     if (response.status === 402 || (response.status === 403 && (data.code === "BILLING_REQUIRED" || data.code === "FEATURE_QUOTA_EXCEEDED" || data.code === "TOKEN_CEILING_REACHED" || data.code === "SUBSCRIPTION_INACTIVE"))) {
@@ -235,7 +235,8 @@ export function LawyerAiWorkbench({ initialConversationId, initialCaseFileId, in
     // Synchronous ref update: the next queued upload and a waiting Send resume in this same tick.
     conversationIdRef.current = data.conversationId;
     setConversationId(data.conversationId);
-    updateAttached((current) => [...current, { id: data.id!, fileName: data.fileName!, mimeType: data.mimeType ?? "application/pdf", sizeBytes: data.sizeBytes ?? file.size, extractStatus, pageCount: data.pageCount ?? null }]);
+    // A replayed retry returns the already-attached document: never list it twice.
+    updateAttached((current) => current.some((document) => document.id === data.id) ? current : [...current, { id: data.id!, fileName: data.fileName!, mimeType: data.mimeType ?? "application/pdf", sizeBytes: data.sizeBytes ?? file.size, extractStatus, pageCount: data.pageCount ?? null }]);
     if (extractStatus === "NEEDS_OCR") {
       setError(LEGAL_AI_NEEDS_OCR_WARNING);
     }

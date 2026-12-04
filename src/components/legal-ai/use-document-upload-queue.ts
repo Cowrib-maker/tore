@@ -12,6 +12,18 @@ export type UploadItem = {
   file: File;
   status: "uploading" | "error";
   errorMessage?: string;
+  /**
+   * Generated once when the file is selected and reused by every retry of
+   * this item, so the server can recognise a repeat of the same upload
+   * (Idempotency-Key header) instead of attaching it twice.
+   */
+  idempotencyKey: string;
+};
+
+/** Per-attempt context handed to the caller's upload function. */
+export type UploadAttempt = {
+  /** Stable for this item across retries; send it as the Idempotency-Key header. */
+  idempotencyKey: string;
 };
 
 /**
@@ -25,6 +37,28 @@ export type UploadOutcome =
   | { status: "error"; message: string };
 
 const DEFAULT_MAX_CONCURRENT_UPLOADS = 3;
+
+/**
+ * Shown on the rest of a batch when its first ("establishing") upload did
+ * not produce a conversation: those files were never sent, so they cannot
+ * each create a conversation of their own. Retry re-runs them one at a
+ * time until a conversation exists.
+ */
+export const UPLOAD_BATCH_BLOCKED_MESSAGE =
+  "Эхний файл хавсрагдаагүй тул энэ файлыг илгээсэнгүй. Дахин оролдоно уу.";
+
+/** 16-128 chars of [A-Za-z0-9_-], matching the server's key format. */
+export function newUploadIdempotencyKey(): string {
+  const cryptoApi = (globalThis as { crypto?: Crypto }).crypto;
+  if (cryptoApi && typeof cryptoApi.randomUUID === "function") {
+    return `up_${cryptoApi.randomUUID().replace(/-/g, "")}`;
+  }
+  if (cryptoApi && typeof cryptoApi.getRandomValues === "function") {
+    const bytes = cryptoApi.getRandomValues(new Uint8Array(16));
+    return `up_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+  }
+  return `up_${Date.now().toString(36)}${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
+}
 
 export type UseDocumentUploadQueueOptions = {
   /**
@@ -59,11 +93,17 @@ export type UseDocumentUploadQueueOptions = {
  * — within the same batch or a later one — targets an already-known
  * conversation and has no dependency on any other upload, so those now run
  * with bounded concurrency (`maxConcurrent`, default 3) instead of one at a
- * time. A failed upload only marks its own item as "error"; it never blocks
- * or cancels any other item, before or after this change.
+ * time. A failed upload only marks its own item as "error"; it never
+ * cancels any other item. The one exception is fail-fast: when a batch's
+ * establishing upload leaves no conversation, the rest of that batch is
+ * marked failed (UPLOAD_BATCH_BLOCKED_MESSAGE) without being sent.
  */
 export function useDocumentUploadQueue(
-  performUpload: (file: File, signal: AbortSignal) => Promise<UploadOutcome>,
+  performUpload: (
+    file: File,
+    signal: AbortSignal,
+    attempt: UploadAttempt,
+  ) => Promise<UploadOutcome>,
   options?: UseDocumentUploadQueueOptions,
 ) {
   const [items, setItems] = useState<UploadItem[]>([]);
@@ -102,7 +142,9 @@ export function useDocumentUploadQueue(
       controllersRef.current.set(itemId, controller);
       let outcome: UploadOutcome;
       try {
-        outcome = await performRef.current(item.file, controller.signal);
+        outcome = await performRef.current(item.file, controller.signal, {
+          idempotencyKey: item.idempotencyKey,
+        });
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") {
           return; // cancelled via the card's remove button; already removed
@@ -209,6 +251,7 @@ export function useDocumentUploadQueue(
         id: `upload-${(seqRef.current += 1)}`,
         file,
         status: "uploading",
+        idempotencyKey: newUploadIdempotencyKey(),
       }));
       update((current) => [...current, ...added]);
 
@@ -236,6 +279,23 @@ export function useDocumentUploadQueue(
       if (rest.length > 0) {
         track(
           establishing.then(() => {
+            // Fail fast: if the establishing upload did not leave a
+            // conversation behind (it failed, was rejected or removed),
+            // the rest must NOT start -- each would otherwise run without
+            // a conversation id and create a conversation of its own.
+            // They stay listed as errors and never reach the server.
+            const nowEstablished = optionsRef.current?.hasEstablishedTarget?.() ?? true;
+            if (!nowEstablished) {
+              const blocked = new Set(rest.map((item) => item.id));
+              update((current) =>
+                current.map((candidate) =>
+                  blocked.has(candidate.id)
+                    ? { ...candidate, status: "error", errorMessage: UPLOAD_BATCH_BLOCKED_MESSAGE }
+                    : candidate,
+                ),
+              );
+              return;
+            }
             for (const item of rest) enqueueParallel(item.id);
           }),
         );

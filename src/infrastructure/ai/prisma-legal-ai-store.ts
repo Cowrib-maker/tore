@@ -6,6 +6,7 @@ import type {
   LegalAiConversationDocumentExtract,
   LegalAiConversationDocumentMeta,
   LegalAiMatterDocumentExtract,
+  LegalAiOwnedDocumentByKey,
   LegalAiProvider,
   LegalAiRecentConversationSummary,
   LegalAiStore,
@@ -317,6 +318,49 @@ export class PrismaLegalAiStore implements LegalAiStore {
     return prisma.aIConversationDocument.findFirst({
       where: { storageKey },
       select: { userId: true },
+    });
+  }
+
+  async findOwnedDocumentByStorageKey(
+    storageKey: string,
+    userId: string,
+  ): Promise<LegalAiOwnedDocumentByKey | null> {
+    const row = await prisma.aIConversationDocument.findFirst({
+      where: { storageKey, userId },
+      select: {
+        id: true,
+        fileName: true,
+        mimeType: true,
+        sizeBytes: true,
+        extractStatus: true,
+        pageCount: true,
+        conversationId: true,
+        conversation: { select: { caseFileId: true, matterId: true } },
+      },
+    });
+    if (!row) return null;
+    const { conversation, ...meta } = row;
+    return {
+      ...meta,
+      conversationCaseFileId: conversation.caseFileId ?? null,
+      conversationMatterId: conversation.matterId ?? null,
+    };
+  }
+
+  async deleteEmptyOwnedConversation(
+    conversationId: string,
+    userId: string,
+  ): Promise<void> {
+    // One conditional statement: the emptiness check and the delete are
+    // atomic, so a message or document written concurrently keeps the
+    // conversation alive.
+    await prisma.aIConversation.deleteMany({
+      where: {
+        id: conversationId,
+        userId,
+        messages: { none: {} },
+        documents: { none: {} },
+      },
     });
   }
 

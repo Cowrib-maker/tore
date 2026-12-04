@@ -121,6 +121,13 @@ export type LegalAiConversationDocumentMeta = {
   pageCount: number | null;
 };
 
+/** An existing document found by its storage key, for idempotent uploads. */
+export type LegalAiOwnedDocumentByKey = LegalAiConversationDocumentMeta & {
+  conversationId: string;
+  conversationCaseFileId: string | null;
+  conversationMatterId: string | null;
+};
+
 export type LegalAiCaseConversationSummary = {
   id: string;
   title: string | null;
@@ -218,6 +225,25 @@ export type LegalAiStore = {
   findDocumentByStorageKey(
     storageKey: string,
   ): Promise<{ userId: string } | null>;
+  /**
+   * Idempotent-upload lookup: the caller's own document stored under
+   * exactly this key, with its conversation and that conversation's
+   * Case/Matter context. Scoped by userId. Required only when an upload
+   * carries an idempotency key.
+   */
+  findOwnedDocumentByStorageKey?(
+    storageKey: string,
+    userId: string,
+  ): Promise<LegalAiOwnedDocumentByKey | null>;
+  /**
+   * Deletes this user's conversation only if it has no messages and no
+   * documents: cleanup for a conversation an upload created and then
+   * could not use. Never touches a conversation with content.
+   */
+  deleteEmptyOwnedConversation?(
+    conversationId: string,
+    userId: string,
+  ): Promise<void>;
   createConversationDocument(input: {
     conversationId: string;
     userId: string;

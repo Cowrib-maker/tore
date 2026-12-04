@@ -59,6 +59,7 @@ import { LEGAL_AI_CHAT_RETRY_MESSAGE } from "@/components/legal-ai/legal-ai-chat
 import { fetchWithUploadTimeout, readUploadResponse, UPLOAD_GENERIC_ERROR } from "@/lib/read-upload-response";
 import {
   useDocumentUploadQueue,
+  type UploadAttempt,
   type UploadOutcome,
 } from "@/components/legal-ai/use-document-upload-queue";
 
@@ -383,7 +384,11 @@ export function LegalAiChat({
   }
 
   /** One upload, run by the shared serial queue (see useDocumentUploadQueue). */
-  async function performUpload(file: File, signal: AbortSignal): Promise<UploadOutcome> {
+  async function performUpload(
+    file: File,
+    signal: AbortSignal,
+    attempt: UploadAttempt,
+  ): Promise<UploadOutcome> {
     if (!documentUploadEnabled) {
       return { status: "error", message: "Файл хавсаргахын тулд нэвтэрнэ үү." };
     }
@@ -398,9 +403,18 @@ export function LegalAiChat({
     if (conversationIdRef.current) {
       formData.append("conversationId", conversationIdRef.current);
     }
+    if (matterContext) {
+      // Always sent in a Matter chat: a new conversation is linked to this
+      // Matter, and an existing one must already be bound to it — both
+      // enforced server-side (/api/ai/documents).
+      formData.append("matterId", matterContext.id);
+    }
 
     const response = await fetchWithUploadTimeout("/api/ai/documents", {
       method: "POST",
+      // Same key on every retry of this file: the server returns the first
+      // upload's document instead of attaching a duplicate.
+      headers: { "Idempotency-Key": attempt.idempotencyKey },
       body: formData,
       signal,
     });
@@ -446,7 +460,8 @@ export function LegalAiChat({
     // wait for the ref-syncing effect to run.
     conversationIdRef.current = data.conversationId;
     setConversationId(data.conversationId);
-    setAttachedDocuments((current) => [
+    // A replayed retry returns the already-attached document: never list it twice.
+    setAttachedDocuments((current) => current.some((document) => document.id === data.id) ? current : [
       ...current,
       {
         id: data.id!,

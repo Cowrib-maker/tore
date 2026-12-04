@@ -80,6 +80,8 @@ export async function POST(request: Request) {
         fileName: file.name || "document",
         contentType: file.type,
         body,
+        // Stable per selected file across retries; see normalizeUploadIdempotencyKey.
+        idempotencyKey: request.headers.get("idempotency-key") ?? undefined,
       },
       {
         store,
@@ -88,10 +90,13 @@ export async function POST(request: Request) {
       },
     );
 
-    await recordLawyerFeatureUsage(
-      guard.usageId,
-      EntitlementFeature.DOCUMENT_ANALYSIS,
-    );
+    // A replayed (repeat) upload attached nothing new: no second usage charge.
+    if (!result.replayed) {
+      await recordLawyerFeatureUsage(
+        guard.usageId,
+        EntitlementFeature.DOCUMENT_ANALYSIS,
+      );
+    }
 
     return NextResponse.json(
       {
@@ -103,7 +108,10 @@ export async function POST(request: Request) {
         extractStatus: result.extractStatus,
         pageCount: result.pageCount,
       },
-      { status: 201 },
+      {
+        status: result.replayed ? 200 : 201,
+        ...(result.replayed ? { headers: { "Idempotent-Replayed": "true" } } : {}),
+      },
     );
   } catch (error) {
     if (error instanceof EntitlementError) {

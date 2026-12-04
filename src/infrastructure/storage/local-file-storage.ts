@@ -1,4 +1,5 @@
-import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { link, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { NotFoundError, ValidationError } from "@/domain/errors/domain-error";
@@ -73,10 +74,14 @@ export class LocalFileStorage implements FileStorage {
           "(env-guards.ts); it does not make local storage viable here.",
       );
     }
-    const key = buildObjectKey(input.purpose, input.ownerId, input.fileName);
+    const key = buildObjectKey(input.purpose, input.ownerId, input.fileName, input.objectId);
     const absolute = this.resolvePath(key);
     await mkdir(path.dirname(absolute), { recursive: true });
-    await writeFile(absolute, input.body);
+    if (input.objectId) {
+      await createOnly(absolute, input.body);
+    } else {
+      await writeFile(absolute, input.body);
+    }
 
     return {
       key,
@@ -125,6 +130,33 @@ export class LocalFileStorage implements FileStorage {
       .map((segment) => encodeURIComponent(segment))
       .join("/");
     return `${this.appUrl}/api/files/${encoded}`;
+  }
+}
+
+/**
+ * Create-only write for a deterministic key (see UploadFileInput.objectId).
+ * The bytes go to a private temp file in the same directory first, then
+ * link() publishes it under the final name. link() is atomic and fails
+ * with EEXIST instead of replacing an existing file, so:
+ *   - an existing object is never truncated or rewritten (a plain
+ *     writeFile, or even writeFile with the "wx" flag, would expose a
+ *     partially written file if the process died mid-write -- and with
+ *     "wx" a later retry would then trust that partial file);
+ *   - of two concurrent writers exactly one publishes, the other keeps the
+ *     existing object.
+ * The temp file is always removed; only a crash between write and unlink
+ * can leave a stray ".tmp" file, never a partial object under a real key.
+ */
+async function createOnly(absolute: string, body: Uint8Array): Promise<void> {
+  const temp = `${absolute}.${randomUUID()}.tmp`;
+  await writeFile(temp, body, { flag: "wx" });
+  try {
+    await link(temp, absolute);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    // Already stored (earlier attempt or concurrent twin): keep it as is.
+  } finally {
+    await unlink(temp).catch(() => undefined);
   }
 }
 

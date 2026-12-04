@@ -27,6 +27,18 @@ export type UploadFileInput = {
   fileName: string;
   contentType: string;
   body: Uint8Array;
+  /**
+   * Optional deterministic object id (UUID-shaped: 8-4-4-4-12 lowercase
+   * hex). When set, the same purpose + owner + fileName + objectId always
+   * maps to the same storage key -- the basis of idempotent uploads -- and
+   * the write is CREATE-ONLY: if an object already exists under that key
+   * it is left exactly as it is (its bytes are never rewritten or
+   * truncated) and upload() resolves with that key as if it had written
+   * it. Callers must only reuse an objectId for identical bytes (the
+   * idempotent upload binds a content hash into it). Omitted: a fresh
+   * random id and a plain write, exactly as before.
+   */
+  objectId?: string;
 };
 
 export type StoredObject = {
