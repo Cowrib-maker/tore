@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { MNT_NUMBER_LOCALE } from "@/lib/format-labels";
 import Link from "next/link";
 
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -234,7 +235,7 @@ export function LegalAiAccessGateCard({
                         : "border-ai-border bg-ai-surface text-ai-text hover:border-ai-border-strong",
                     )}
                   >
-                    {plan.name} · {plan.priceMnt.toLocaleString("mn-MN")}₮
+                    {plan.name} · {plan.priceMnt.toLocaleString(MNT_NUMBER_LOCALE)}₮
                     <span
                       className={cn(
                         "mt-1 block text-[11px] font-normal",
@@ -278,7 +279,7 @@ export function LegalAiAccessGateCard({
                 : checkout?.planCode === "CITIZEN_PLUS"
                   ? CITIZEN_PLUS_PLAN.name
                   : CITIZEN_BASIC_PLAN.name}{" "}
-              · {amount.toLocaleString("mn-MN")}₮ / сар
+              · {amount.toLocaleString(MNT_NUMBER_LOCALE)}₮ / сар
             </p>
           ) : null}
 
@@ -362,7 +363,7 @@ export function LegalAiAccessGateCard({
                   label="Данс"
                   value={checkout.bankAccountNumber ?? "Тохируулагдаагүй"}
                 />
-                <FieldRow label="Дүн" value={`${amount?.toLocaleString("mn-MN")}₮`} />
+                <FieldRow label="Дүн" value={`${amount?.toLocaleString(MNT_NUMBER_LOCALE)}₮`} />
               </div>
               <ManualPaymentReference
                 label="Гүйлгээний утга"

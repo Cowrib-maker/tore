@@ -501,6 +501,7 @@ export const marketplaceEn: MarketplaceDictionary = {
     meetingInstructionsLabel: "Instructions (optional)",
     saveMeeting: "Save",
     meetingSaved: "Saved.",
+    meetingUrlInvalid: "The meeting link must be a valid https:// address.",
     meetingNotSet: "No meeting link or instructions have been added yet.",
     consultationUpdated: "Status updated.",
     leaveReview: "Leave a review",

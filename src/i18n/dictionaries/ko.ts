@@ -417,6 +417,7 @@ export const ko: Dictionary = {
     resendSentSuccess: "확인 이메일을 다시 보냈습니다.",
     verifyNeedsLink: "이메일을 아직 확인하지 않으셨나요?",
     verifyRateLimited: "시도가 너무 많습니다. 잠시 후 다시 시도하세요.",
+    registerRateLimited: "시도가 너무 많습니다. {seconds}초 후에 다시 시도하세요.",
     verifyAlreadyVerified: "이메일이 이미 확인되었습니다.",
     verifyEmailNotFound: "이 이메일로 된 계정을 찾을 수 없습니다.",
     verifyEmailInvalid: "올바른 이메일 주소를 입력하세요.",

@@ -415,6 +415,7 @@ export const zh: Dictionary = {
     resendSentSuccess: "验证邮件已重新发送。",
     verifyNeedsLink: "尚未验证电子邮箱？",
     verifyRateLimited: "尝试次数过多，请稍后再试。",
+    registerRateLimited: "尝试次数过多，请在 {seconds} 秒后重试。",
     verifyAlreadyVerified: "您的电子邮箱已经验证。",
     verifyEmailNotFound: "未找到该邮箱对应的账户。",
     verifyEmailInvalid: "请输入有效的电子邮箱地址。",

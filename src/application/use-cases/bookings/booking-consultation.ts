@@ -129,6 +129,18 @@ export async function advanceConsultationUseCase(
   });
 }
 
+/**
+ * A meeting link that is not an absolute https:// URL. Still a
+ * VALIDATION_ERROR (same code, status and message as before); the subclass
+ * only lets the form action tell the UI which localized copy to show.
+ */
+export class InvalidMeetingUrlError extends ValidationError {
+  constructor() {
+    super("The meeting link must be a valid https:// address.");
+    this.name = "InvalidMeetingUrlError";
+  }
+}
+
 function cleanHttpsUrl(raw: string | undefined): string | null {
   const value = (raw ?? "").trim();
   if (!value) return null;
@@ -136,10 +148,10 @@ function cleanHttpsUrl(raw: string | undefined): string | null {
   try {
     url = new URL(value);
   } catch {
-    throw new ValidationError("The meeting link must be a valid https:// address.");
+    throw new InvalidMeetingUrlError();
   }
   if (url.protocol !== "https:") {
-    throw new ValidationError("The meeting link must be a valid https:// address.");
+    throw new InvalidMeetingUrlError();
   }
   return url.toString();
 }

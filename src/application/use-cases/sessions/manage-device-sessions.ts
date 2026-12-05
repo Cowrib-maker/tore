@@ -6,6 +6,7 @@ import {
   NotFoundError,
 } from "@/domain/errors/domain-error";
 import type { DeviceSessionRepository } from "@/domain/repositories/device-session-repository";
+import { findDeviceSessionForBrowser } from "@/application/use-cases/sessions/touch-device-session";
 import { summarizeUserAgent } from "@/domain/services/user-agent";
 
 export type SessionManagementDeps = {
@@ -70,16 +71,22 @@ export async function revokeOwnDeviceSession(
   await deps.deviceSessionRepository.revoke(actor.userId, session.id, now);
 }
 
+/**
+ * `browserDeviceId` is the device cookie as sent: the browser id, which on a
+ * shared browser is another account's row. The session kept is this user's
+ * row for that browser (direct or derived), never revoked by mistake.
+ */
 export async function revokeOtherDeviceSessions(
   actor: ActorContext,
-  currentSessionId: string | null,
+  browserDeviceId: string | null,
   deps: SessionManagementDeps,
   now: Date = new Date(),
 ): Promise<number> {
   assertCanManageOwnSessions(actor);
+  const current = await findDeviceSessionForBrowser(browserDeviceId, actor.userId, deps);
   return deps.deviceSessionRepository.revokeAllForUser(
     actor.userId,
     now,
-    currentSessionId ?? undefined,
+    current?.id,
   );
 }

@@ -485,6 +485,7 @@ export const marketplaceZh: MarketplaceDictionary = {
     meetingInstructionsLabel: "说明（可选）",
     saveMeeting: "保存",
     meetingSaved: "已保存。",
+    meetingUrlInvalid: "会议链接必须是有效的 https:// 地址。",
     meetingNotSet: "尚未添加会议链接或说明。",
     consultationUpdated: "状态已更新。",
     leaveReview: "留下评价",

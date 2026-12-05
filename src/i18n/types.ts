@@ -249,6 +249,8 @@ export type Dictionary = {
     resendSentSuccess: string;
     verifyNeedsLink: string;
     verifyRateLimited: string;
+    /** Registration form rate limit; `{seconds}` is replaced with the wait. */
+    registerRateLimited: string;
     verifyAlreadyVerified: string;
     verifyEmailNotFound: string;
     verifyEmailInvalid: string;

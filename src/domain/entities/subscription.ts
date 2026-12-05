@@ -91,6 +91,19 @@ export type TouchDeviceSessionInput = {
   requestCountInWindow: number;
 };
 
+/**
+ * One request seen on an existing device session. The repository applies the
+ * velocity window atomically (increment inside the window, restart it
+ * otherwise), so parallel requests are never lost to a read-modify-write.
+ */
+export type RecordDeviceRequestInput = {
+  lastSeenAt: Date;
+  userAgent?: string | null;
+  ipHash?: string | null;
+  subscriptionId?: string | null;
+  velocityWindowSeconds: number;
+};
+
 export type CreateEntitlementUsageInput = {
   userId: string;
   subscriptionId?: string | null;

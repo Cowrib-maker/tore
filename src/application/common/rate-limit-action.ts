@@ -22,6 +22,7 @@ export function rateLimitExceeded(
   return {
     code: AUTH_ACTION_CODE.RATE_LIMITED,
     error: `Too many ${noun}. Try again in ${retryAfterSeconds} seconds.`,
+    retryAfterSeconds,
   };
 }
 

@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SOLO_PLAN } from "@/domain/constants/subscription-plans";
 import { isInvoicePaymentConfirmed } from "@/domain/services/invoice-payment-confirmation";
-import { formatDateTimeUlaanbaatar } from "@/lib/format-labels";
+import { formatDateTimeUlaanbaatar, MNT_NUMBER_LOCALE } from "@/lib/format-labels";
 import type { Locale } from "@/i18n/config";
 import { cn } from "@/lib/utils";
 
@@ -399,7 +399,7 @@ export function BillingCenter({
                 >
                   <p className="text-[15px] font-semibold text-[#0B1F3A]">{plan.name}</p>
                   <p className="mt-1 text-2xl font-semibold text-[#0B1F3A]">
-                    {plan.priceMnt.toLocaleString("mn-MN")}₮
+                    {plan.priceMnt.toLocaleString(MNT_NUMBER_LOCALE)}₮
                     <span className="text-sm font-normal text-[#7B8490]"> / сар</span>
                   </p>
                   <ul className="mt-3 space-y-1 text-[13px] text-[#5C6570]">
@@ -453,7 +453,7 @@ export function BillingCenter({
           </div>
 
           <p className="mt-3 text-2xl font-semibold text-[#0B1F3A]">
-            {invoice.amountMnt.toLocaleString("mn-MN")}₮
+            {invoice.amountMnt.toLocaleString(MNT_NUMBER_LOCALE)}₮
           </p>
 
           {invoice.method === "QR" ? (
@@ -559,7 +559,7 @@ export function BillingCenter({
                 {data.history.map((row) => (
                   <tr key={row.id} className="border-b border-[#0B1F3A]/6 last:border-0">
                     <td className="py-2.5 pr-3 font-medium text-[#0B1F3A]">{row.planName ?? "—"}</td>
-                    <td className="py-2.5 pr-3">{row.amountMnt.toLocaleString("mn-MN")}₮</td>
+                    <td className="py-2.5 pr-3">{row.amountMnt.toLocaleString(MNT_NUMBER_LOCALE)}₮</td>
                     <td className="py-2.5 pr-3">{methodLabelMn(row.method)}</td>
                     <td className="py-2.5 pr-3">{statusLabelMn(row.status)}</td>
                     <td className="py-2.5 pr-3 text-[#7B8490]">

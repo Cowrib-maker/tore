@@ -512,6 +512,7 @@ export const marketplaceMn: MarketplaceDictionary = {
     meetingInstructionsLabel: "Заавар (заавал биш)",
     saveMeeting: "Хадгалах",
     meetingSaved: "Хадгалагдлаа.",
+    meetingUrlInvalid: "Уулзалтын холбоос https:// -ээр эхэлсэн хүчинтэй хаяг байх ёстой.",
     meetingNotSet: "Уулзалтын холбоос, заавар одоогоор оруулаагүй байна.",
     consultationUpdated: "Төлөв шинэчлэгдлээ.",
     leaveReview: "Сэтгэгдэл үлдээх",

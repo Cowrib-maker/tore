@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { MNT_NUMBER_LOCALE } from "@/lib/format-labels";
 
 import { Button } from "@/components/ui/button";
 import { qrImageSrc } from "@/components/legal-ai/legal-ai-checkout";
@@ -48,7 +49,7 @@ export function ConsultationPaymentCard({
   return (
     <div className="rounded-md border border-[#0B1F3A]/15 bg-[#F8FAFC] p-3 text-sm">
       <p className="font-medium text-[#0A0F14]">
-        Зөвлөгөөний төлбөр · {amountMnt.toLocaleString("mn-MN")}₮
+        Зөвлөгөөний төлбөр · {amountMnt.toLocaleString(MNT_NUMBER_LOCALE)}₮
       </p>
       {waiting ? (
         <p className="mt-1 text-xs text-[#66717D]">

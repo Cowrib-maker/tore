@@ -2,7 +2,10 @@
 
 import { useActionState } from "react";
 
-import type { ActionState } from "@/application/common/action-state";
+import {
+  BOOKING_ACTION_CODE,
+  type ActionState,
+} from "@/application/common/action-state";
 import {
   advanceConsultationAction,
   setMeetingDetailsAction,
@@ -20,11 +23,20 @@ import type { MarketplaceDictionary } from "@/i18n/marketplace-types";
 
 const initial: ActionState = {};
 
-function Feedback({ state, ok }: { state: ActionState; ok: string }) {
+function Feedback({
+  state,
+  ok,
+  errorText,
+}: {
+  state: ActionState;
+  ok: string;
+  /** Locale copy chosen by the caller from `state.code`; falls back to `state.error`. */
+  errorText?: string;
+}) {
   if (state.error) {
     return (
       <div role="alert" aria-live="assertive" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
-        {state.error}
+        {errorText ?? state.error}
       </div>
     );
   }
@@ -92,7 +104,15 @@ export function ConsultationControls({
             defaultValue={booking.meetingInstructions ?? ""}
             className="w-full resize-y rounded-md border bg-background px-3 py-2 text-sm"
           />
-          <Feedback state={meetingState} ok={copy.meetingSaved} />
+          <Feedback
+            state={meetingState}
+            ok={copy.meetingSaved}
+            errorText={
+              meetingState.code === BOOKING_ACTION_CODE.INVALID_MEETING_URL
+                ? copy.meetingUrlInvalid
+                : undefined
+            }
+          />
           <Button type="submit" size="sm" disabled={meetingPending}>
             {meetingPending ? saving : copy.saveMeeting}
           </Button>

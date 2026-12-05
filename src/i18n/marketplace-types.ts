@@ -449,6 +449,7 @@ export type MarketplaceDictionary = {
     meetingInstructionsLabel: string;
     saveMeeting: string;
     meetingSaved: string;
+    meetingUrlInvalid: string;
     meetingNotSet: string;
     consultationUpdated: string;
     leaveReview: string;

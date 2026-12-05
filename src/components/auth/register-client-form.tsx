@@ -22,6 +22,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { localeMeta, type Locale } from "@/i18n/config";
 import { localeMenuOrder } from "@/i18n/client-storage";
 import type { Dictionary } from "@/i18n/types";
+import { registrationErrorText } from "@/components/auth/registration-error-text";
 
 const initialState: ActionState = {};
 
@@ -57,7 +58,7 @@ export function RegisterClientForm({
               aria-live="assertive"
               className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive"
             >
-              {state.error}
+              {registrationErrorText(state, copy)}
             </div>
           )}
           <div className="space-y-2">

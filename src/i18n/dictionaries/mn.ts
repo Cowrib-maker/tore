@@ -472,6 +472,8 @@ ctaStart: "Өмгөөлөгч хайх",
     verifyNeedsLink: "Имэйлээ баталгаажуулаагүй юу?",
     verifyRateLimited:
       "Хэт олон удаа оролдсон байна. Түр хүлээгээд дахин оролдоно уу.",
+    registerRateLimited:
+      "Хэт олон удаа оролдсон байна. {seconds} секундын дараа дахин оролдоно уу.",
     verifyAlreadyVerified: "Таны и-мэйл аль хэдийн баталгаажсан байна.",
     verifyEmailNotFound: "Энэ и-мэйл хаягтай бүртгэл олдсонгүй.",
     verifyEmailInvalid: "И-мэйл хаяг буруу байна.",

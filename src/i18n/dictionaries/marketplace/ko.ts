@@ -495,6 +495,7 @@ export const marketplaceKo: MarketplaceDictionary = {
     meetingInstructionsLabel: "안내 사항 (선택)",
     saveMeeting: "저장",
     meetingSaved: "저장되었습니다.",
+    meetingUrlInvalid: "회의 링크는 유효한 https:// 주소여야 합니다.",
     meetingNotSet: "아직 미팅 링크나 안내가 등록되지 않았습니다.",
     consultationUpdated: "상태가 업데이트되었습니다.",
     leaveReview: "후기 남기기",

@@ -477,6 +477,7 @@ export const en: Dictionary = {
     resendSentSuccess: "The verification email has been sent again.",
     verifyNeedsLink: "Need to confirm your email?",
     verifyRateLimited: "Too many attempts. Please wait and try again.",
+    registerRateLimited: "Too many attempts. Try again in {seconds} seconds.",
     verifyAlreadyVerified: "Your email is already verified.",
     verifyEmailNotFound: "No account was found for this email.",
     verifyEmailInvalid: "Enter a valid email address.",

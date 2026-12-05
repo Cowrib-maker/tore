@@ -9,6 +9,12 @@ import {
   getPostAuthRedirect,
   isProtectedAppRoute,
 } from "@/domain/services/rbac";
+import {
+  DEVICE_SESSION_COOKIE,
+  deviceSessionCookieOptions,
+  isWellFormedDeviceSessionId,
+  newDeviceSessionId,
+} from "@/application/common/device-session-cookie";
 import { isLocale, LOCALE_COOKIE } from "@/i18n/config";
 import { negotiateLocale } from "@/i18n/negotiate";
 import { edgeAuthConfig } from "@/infrastructure/auth/auth.edge.config";
@@ -67,6 +73,27 @@ export default auth((req) => {
     if (!canAccessRoute(role, pathname)) {
       response = NextResponse.redirect(new URL(getDashboardPath(role), req.nextUrl));
     }
+  }
+
+  // Give a signed-in lawyer's browser its device id on the page response,
+  // before the page's parallel session/billing requests fire, so they all
+  // carry the same id and converge on one device_sessions row (no
+  // UA/IP heuristics; see docs/reviews/phase-4g1-device-session-identity.md).
+  if (
+    isLoggedIn &&
+    role === UserRole.LAWYER &&
+    !isWellFormedDeviceSessionId(req.cookies.get(DEVICE_SESSION_COOKIE)?.value)
+  ) {
+    const deviceId = newDeviceSessionId();
+    if (!response) {
+      req.cookies.set(DEVICE_SESSION_COOKIE, deviceId);
+      response = NextResponse.next({ request: { headers: req.headers } });
+    }
+    response.cookies.set(
+      DEVICE_SESSION_COOKIE,
+      deviceId,
+      deviceSessionCookieOptions(process.env.NODE_ENV === "production"),
+    );
   }
 
   const hasLocale = isLocale(req.cookies.get(LOCALE_COOKIE)?.value);

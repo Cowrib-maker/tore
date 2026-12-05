@@ -2,7 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 
-import type { ActionState } from "@/application/common/action-state";
+import {
+  BOOKING_ACTION_CODE,
+  type ActionState,
+} from "@/application/common/action-state";
 import { getClientIp } from "@/application/common/client-ip";
 import { mapActionError } from "@/application/common/map-action-error";
 import { parseWithSchema } from "@/application/common/parse-form";
@@ -11,6 +14,7 @@ import { requireActor } from "@/application/common/require-actor";
 import {
   advanceConsultationUseCase,
   cancelBookingUseCase,
+  InvalidMeetingUrlError,
   setMeetingDetailsUseCase,
 } from "@/application/use-cases/bookings/booking-consultation";
 import {
@@ -87,7 +91,10 @@ export async function setMeetingDetailsAction(
     refresh(parsed.data.bookingId);
     return { success: true };
   } catch (error) {
-    return mapActionError(error);
+    const state = mapActionError(error);
+    return error instanceof InvalidMeetingUrlError
+      ? { ...state, code: BOOKING_ACTION_CODE.INVALID_MEETING_URL }
+      : state;
   }
 }
 
