@@ -16,6 +16,10 @@ export { consultationOfferingRepository } from "./prisma-consultation-offering-r
 export { availabilityRepository } from "./prisma-availability-repository";
 export { bookingRepository } from "./prisma-booking-repository";
 export {
+  messageRepository,
+  messageThreadRepository,
+} from "./prisma-message-repository";
+export {
   practiceAreaRepository,
   languageRepository,
   lawyerTaxonomyRepository,

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 
 import type { ActionState } from "@/application/common/action-state";
@@ -9,6 +10,7 @@ import {
 } from "@/application/actions/notification.actions";
 import { Button } from "@/components/ui/button";
 import type { Notification } from "@/domain/entities/trust";
+import { NotificationType } from "@/domain/enums";
 import type { Locale } from "@/i18n/config";
 import type { MarketplaceDictionary } from "@/i18n/marketplace-types";
 import {
@@ -18,6 +20,16 @@ import {
 import { localizeNotification } from "@/lib/localize-notification";
 
 const initialState: ActionState = {};
+
+/** Notification types whose destination is the booking's own page. */
+const BOOKING_DESTINATION_TYPES: ReadonlySet<NotificationType> = new Set([
+  NotificationType.MESSAGE_RECEIVED,
+  NotificationType.BOOKING_CREATED,
+  NotificationType.BOOKING_ACCEPTED,
+  NotificationType.BOOKING_DECLINED,
+  NotificationType.BOOKING_CANCELLED,
+  NotificationType.REVIEW_REQUESTED,
+]);
 
 type NotificationsCopy = MarketplaceDictionary["notifications"] &
   Pick<MarketplaceDictionary["common"], "saving" | "updating" | "utc">;
@@ -55,10 +67,13 @@ export function NotificationList({
   notifications,
   copy,
   locale,
+  conversation,
 }: {
   notifications: Notification[];
   copy: NotificationsCopy;
   locale: Locale;
+  /** Where a new-message notification leads: the role's booking list path + link label. */
+  conversation?: { basePath: string; openLabel: string; reviewLabel?: string };
 }) {
   if (notifications.length === 0) {
     return (
@@ -73,6 +88,18 @@ export function NotificationList({
     <ul className="space-y-3">
       {notifications.map((note) => {
         const localized = localizeNotification(note, copy.messages);
+        const bookingId = note.metadata?.bookingId;
+        const href =
+          conversation &&
+          BOOKING_DESTINATION_TYPES.has(note.type) &&
+          typeof bookingId === "string" &&
+          bookingId.length > 0
+            ? `${conversation.basePath}/${encodeURIComponent(bookingId)}`
+            : null;
+        const linkLabel =
+          note.type === NotificationType.REVIEW_REQUESTED
+            ? (conversation?.reviewLabel ?? conversation?.openLabel)
+            : conversation?.openLabel;
         return (
           <li
             key={note.id}
@@ -88,6 +115,14 @@ export function NotificationList({
                 <p className="mt-1 text-sm text-muted-foreground">
                   {localized.body}
                 </p>
+                {href && linkLabel ? (
+                  <Link
+                    href={href}
+                    className="mt-2 inline-block text-sm underline underline-offset-4"
+                  >
+                    {linkLabel}
+                  </Link>
+                ) : null}
                 <p className="mt-2 text-xs text-muted-foreground">
                   {formatDateTimeUlaanbaatar(note.createdAt, locale)} {copy.utc}
                   {" · "}

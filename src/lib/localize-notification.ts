@@ -57,6 +57,22 @@ export function localizeNotification(
         body: fillTemplate(t.body, { bookingNumber, declineReasonSuffix }),
       };
     }
+    case NotificationType.MESSAGE_RECEIVED: {
+      const t = messages.MESSAGE_RECEIVED;
+      if (!bookingNumber) return { title: note.title, body: note.body };
+      return {
+        title: t.title,
+        body: fillTemplate(t.body, { bookingNumber }),
+      };
+    }
+    case NotificationType.REVIEW_REQUESTED: {
+      const t = messages.REVIEW_REQUESTED;
+      if (!bookingNumber) return { title: note.title, body: note.body };
+      return {
+        title: t.title,
+        body: fillTemplate(t.body, { bookingNumber }),
+      };
+    }
     case NotificationType.LAWYER_APPROVED: {
       const t = messages.LAWYER_APPROVED;
       return { title: t.title, body: t.body };

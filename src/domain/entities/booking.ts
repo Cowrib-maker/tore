@@ -11,6 +11,9 @@ export interface Booking {
   issueSummary: string;
   scheduledStartAt: Date;
   scheduledEndAt: Date;
+  /** Set by the assigned lawyer once the request is accepted. Optional so older fixtures stay valid. */
+  meetingUrl?: string | null;
+  meetingInstructions?: string | null;
   acceptedAt: Date | null;
   declinedAt: Date | null;
   declineReason: string | null;

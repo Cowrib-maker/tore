@@ -62,6 +62,11 @@ export default async function ClientNotificationsPage() {
             notifications={notifications}
             copy={copy}
             locale={locale}
+            conversation={{
+              basePath: "/client/bookings",
+              openLabel: m.bookingMessages.open,
+              reviewLabel: m.bookingMessages.leaveReview,
+            }}
           />
         </CardContent>
       </Card>

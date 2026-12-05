@@ -272,6 +272,21 @@ export class PrismaBookingRepository implements BookingRepository {
     return mapBooking(record);
   }
 
+  async setMeetingDetails(
+    id: string,
+    details: { meetingUrl: string | null; meetingInstructions: string | null },
+  ): Promise<Booking> {
+    const record = await this.db.booking.update({
+      where: { id },
+      data: {
+        meetingUrl: details.meetingUrl,
+        meetingInstructions: details.meetingInstructions,
+      },
+      select: bookingSelect,
+    });
+    return mapBooking(record);
+  }
+
   async recordStatusChange(
     input: RecordBookingStatusChangeInput,
   ): Promise<void> {

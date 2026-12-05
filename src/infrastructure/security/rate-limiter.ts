@@ -213,6 +213,12 @@ export const BOOKING_RESPOND_RATE_LIMIT = {
   windowMs: 15 * 60 * 1000,
 };
 
+/** Booking messages: 60 sends / 15 minutes / user */
+export const BOOKING_MESSAGE_RATE_LIMIT = {
+  limit: 60,
+  windowMs: 15 * 60 * 1000,
+};
+
 /** Credentials authorize (Auth.js path): 20 attempts / 15 minutes / email */
 export const CREDENTIALS_AUTH_RATE_LIMIT = {
   limit: 20,

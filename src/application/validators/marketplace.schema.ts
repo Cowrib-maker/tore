@@ -40,6 +40,27 @@ export const createAvailabilityExceptionSchema = z.object({
   reason: z.string().trim().max(500).optional().or(z.literal("")),
 });
 
+export const advanceConsultationSchema = z.object({
+  bookingId: z.string().min(1),
+  action: z.enum(["START", "COMPLETE"]),
+});
+
+export const meetingDetailsSchema = z.object({
+  bookingId: z.string().min(1),
+  meetingUrl: z.string().trim().max(500).optional().or(z.literal("")),
+  meetingInstructions: z.string().trim().max(2000).optional().or(z.literal("")),
+});
+
+export const cancelBookingSchema = z.object({
+  bookingId: z.string().min(1),
+  reason: z.string().trim().min(3).max(2000),
+});
+
+export const sendBookingMessageSchema = z.object({
+  bookingId: z.string().min(1),
+  body: z.string().trim().min(1).max(2000),
+});
+
 export const createBookingRequestSchema = z.object({
   lawyerSlug: z.string().min(1),
   offeringId: z.string().min(1),
