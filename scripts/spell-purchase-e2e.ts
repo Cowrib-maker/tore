@@ -4,7 +4,9 @@
  * The server must be started with TORE_SPELL_V1=1, the Spell key/vault env,
  * SPELL_PRICES_MNT, SPELL_WINDOWS_INSTALLER_URL, QPAY_* → the mock, and
  * EMAIL_PROVIDER=console (log → $DEV_LOG).
- *   DEV_LOG=/tmp/dev.log BASE=http://localhost:3100 npx tsx scripts/spell-purchase-e2e.ts
+ *   DEV_LOG=/tmp/dev.log BASE=http://localhost:3100 TORE_E2E_DATABASE_IS_DISPOSABLE=… npx tsx scripts/spell-purchase-e2e.ts
+ * Refuses to start unless BASE is explicit and local and DATABASE_URL is local,
+ * tore_e2e_test-named and confirmed disposable (scripts/lib/e2e-standalone-script-safety.ts).
  * Real QPay payment is not exercised (no credentials); the mock only plays
  * the customer's bank. Never prints the licence code.
  */
@@ -13,9 +15,12 @@ import fs from "node:fs";
 import { chromium, type Browser } from "playwright";
 
 import { prisma } from "../src/infrastructure/database/prisma";
+import { assertStandaloneE2eScriptIsSafe } from "./lib/e2e-standalone-script-safety";
 import { startQpayMock } from "./qpay-mock-server";
 
-const BASE = process.env.BASE ?? "http://localhost:3100";
+// Fail closed before any query or browser launch: BASE must be explicit and
+// local, DATABASE_URL local + tore_e2e_test-named + confirmed disposable.
+const BASE = assertStandaloneE2eScriptIsSafe("scripts/spell-purchase-e2e.ts");
 const LOG = process.env.DEV_LOG ?? "/tmp/dev.log";
 const tag = Date.now().toString(36);
 const results: { step: string; ok: boolean; detail?: string }[] = [];
