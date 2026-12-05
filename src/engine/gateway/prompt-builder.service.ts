@@ -9,6 +9,7 @@ import {
 } from "./types";
 import { sanitizeUntrustedDocumentText, wrapUntrustedDocumentBlock } from "./untrusted-document";
 import { orthographyCoachBlock } from "@/domain/mongolian-orthography";
+import { isJudicialPracticeSource } from "@/domain/legal-ai/legal-source-kind";
 
 /**
  * Builds model prompts from domain + audience + server-derived capability.
@@ -445,18 +446,35 @@ function corpusBlock(
   if (corpusAvailable && authorities && authorities.length > 0) {
     const sources = authorities
       .map((item, index) => {
+        const judicial = isJudicialPracticeSource(item.sourceType);
         const temporal: string[] = [];
-        if (item.effectiveFrom) {
-          temporal.push(`validFrom: ${item.effectiveFrom}`);
-        }
-        if (item.effectiveTo) {
-          temporal.push(`validTo: ${item.effectiveTo}`);
-        }
-        if (item.sourceVersion) {
-          temporal.push(`sourceVersion: ${item.sourceVersion}`);
+        if (judicial) {
+          // Court-decision tier: sourceVersion is the printed case/decision
+          // number and effectiveFrom the decision date (shuukh judgment
+          // parser). Label them as such — never as statute validity.
+          if (item.sourceVersion) {
+            temporal.push(`caseNumber: ${item.sourceVersion}`);
+          }
+          if (item.effectiveFrom) {
+            temporal.push(`decisionDate: ${item.effectiveFrom}`);
+          }
+        } else {
+          if (item.effectiveFrom) {
+            temporal.push(`validFrom: ${item.effectiveFrom}`);
+          }
+          if (item.effectiveTo) {
+            temporal.push(`validTo: ${item.effectiveTo}`);
+          }
+          if (item.sourceVersion) {
+            temporal.push(`sourceVersion: ${item.sourceVersion}`);
+          }
         }
         const sourceUrl = item.sourceUrl?.trim();
+        const sourceKind = judicial
+          ? "sourceKind: JUDICIAL_PRACTICE (Шүүхийн практик — court decision, NOT legislation)"
+          : "sourceKind: LEGISLATION (Хууль тогтоомж — primary legal source)";
         return `[${index + 1}] ${item.title}
+${sourceKind}
 locator: ${item.locator}
 documentId: ${item.documentId}
 documentVersionId: ${item.documentVersionId}
@@ -467,6 +485,18 @@ excerpt:
 ${sanitizeUntrustedDocumentText(item.excerpt)}`;
       })
       .join("\n\n");
+    const hasJudicialPractice = authorities.some((item) =>
+      isJudicialPracticeSource(item.sourceType),
+    );
+    const sourceKindRules = hasJudicialPractice
+      ? `
+SOURCE KINDS
+- LEGISLATION эх нь эрх зүйн үндсэн эх сурвалж. Хэм хэмжээг эхлээд эндээс тайлбарла.
+- JUDICIAL_PRACTICE эх нь шүүхийн шийдвэр. Түүнийг "Шүүхийн практик" гэж тусад нь шошгол; хууль, зүйл, заалт мэт бүү эшил.
+- Шүүхийн шийдвэрийг эшлэхдээ шүүхийн нэр, огноо (decisionDate), хэрэг/шийдвэрийн дугаар (caseNumber)-ыг зөвхөн дээрх эхэд байгаагаар нь бич. Байхгүй бол бүү нөхөж зохио.
+- Never present a court decision as legislation. Never invent a decision, case number, court, date, or quoted passage.
+`
+      : "";
     const documentFacts = hasDocumentExtract
       ? `DOCUMENT FACTS
 Use only the UNTRUSTED DOCUMENT block. The uploaded file is factual/user material, not legal authority.
@@ -503,7 +533,7 @@ VERIFIED LEGAL SOURCES: доорх эх л баталгаатай. Зөвхөн 
 - Never fabricate legal provisions, article numbers, or citations.
 - Never claim visual inspection of the PDF.
 - If the verified source is insufficient, explicitly say so.
-
+${sourceKindRules}
 ${sources}
 
 ${application}${foreign ? `\n\n${foreign}` : ""}`;

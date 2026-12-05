@@ -26,6 +26,7 @@
  * and a case number or court name that doesn't match anything ingested
  * simply returns no result rather than a guess.
  */
+import { COURT_DECISION_SOURCE_TYPE } from "@/domain/legal-ai/legal-source-kind";
 import type {
   LegalCitationVerifyResult,
   LegalCorpusAuthority,
@@ -43,7 +44,7 @@ import type {
 } from "@/engine/knowledge/types";
 
 export const COURT_JUDGMENT_DOCUMENT_TYPE = "COURT_JUDGMENT";
-export const COURT_LEGAL_SOURCE_TYPE = "court-decision";
+export const COURT_LEGAL_SOURCE_TYPE = COURT_DECISION_SOURCE_TYPE;
 
 const MAX_COURT_AUTHORITIES = 3;
 /** Matches shuukh.mn printed decision numbers, e.g. "209/МА2026/00036" or
