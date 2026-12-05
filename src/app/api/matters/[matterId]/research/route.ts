@@ -59,6 +59,7 @@ export async function POST(
     return NextResponse.json(
       {
         conversationId: result.conversationId,
+        messageId: result.messageId,
         content: result.content,
         citations: result.citations,
       },

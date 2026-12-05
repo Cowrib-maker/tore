@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import {
   Bell,
   Calendar,
+  FolderOpen,
   Home,
   MessagesSquare,
   Search,
@@ -39,15 +40,19 @@ import { cn } from "@/lib/utils";
 function citizenSidebarItems(navLabels: {
   dashboard: string;
   legalAi: string;
+  matters: string;
   billing: string;
   findLawyers: string;
   bookings: string;
   notifications: string;
   profile: string;
 }): WorkspaceSideNavItem[] {
+  // Same order as the shell nav (getShellI18n "client"): Legal AI, then the
+  // user's Matters — where research, matter AI chats and saved findings live.
   return [
     { key: "dashboard", icon: Home, label: navLabels.dashboard, href: "/client/dashboard", active: true },
     { key: "legal-ai", icon: MessagesSquare, label: navLabels.legalAi, href: "/legal-ai" },
+    { key: "matters", icon: FolderOpen, label: navLabels.matters, href: "/matters" },
     { key: "billing", icon: Wallet, label: navLabels.billing, href: "/billing" },
     { key: "lawyers", icon: Search, label: navLabels.findLawyers, href: "/lawyers" },
     { key: "bookings", icon: Calendar, label: navLabels.bookings, href: "/client/bookings" },
@@ -108,6 +113,7 @@ export default async function ClientDashboardPage() {
         items={citizenSidebarItems({
           dashboard: d.navDashboard,
           legalAi: d.navLegalAi,
+          matters: d.navMatters,
           billing: d.navBilling,
           findLawyers: d.navFindLawyers,
           bookings: d.navBookings,
@@ -178,12 +184,15 @@ export default async function ClientDashboardPage() {
             description={cd.consultations}
             href="/client/bookings"
           />
+          {/* Matters replace the profile shortcut here: profile editing is
+              still one click away (sidebar + the Profile card below), while
+              Matters had no entry point on this page at all. */}
           <WorkspaceQuickAction
-            icon={UserRound}
+            icon={FolderOpen}
             iconClassName="bg-[#E6F7F5] text-[#0F9C8F]"
-            title={m.common.editProfile}
-            description={cd.profile}
-            href="/client/profile"
+            title={d.navMatters}
+            description={cd.mattersHelp}
+            href="/matters"
           />
         </div>
 

@@ -4,6 +4,8 @@ import { getLegalAiService } from "@/application/ai/create-legal-ai-service";
 import { lookupAuthSession } from "@/application/common/session";
 import { loadLawyerLicenseState } from "@/application/use-cases/lawyers/load-lawyer-license-state";
 import { loadLawyerAiWorkbench } from "@/application/use-cases/ai/load-lawyer-ai-workbench";
+import { requireOwnedMatter } from "@/application/use-cases/matters/assert-access";
+import { matterRepository } from "@/infrastructure/repositories";
 import { LawyerWorkspaceFrame } from "@/components/case-review/lawyer-workspace-frame";
 import { LegalAiChat } from "@/components/legal-ai/legal-ai-chat";
 import { LawyerAiWorkbench } from "@/components/legal-ai/lawyer-ai-workbench";
@@ -54,7 +56,35 @@ export default async function LegalAiPage({
     pageCount: number | null;
   }[] = [];
   let ownedConversationId: string | undefined;
+  // Persisted context first, before ANY message or document is loaded. A
+  // Matter-bound conversation never opens here as a general chat: it is
+  // redirected to its own Matter page once the viewer's access to that
+  // Matter is verified (else it is treated like a missing conversation).
+  // redirect() throws, so it stays outside the try/catch below.
+  let conversationIsGeneral = false;
   if (conversationId && session?.user?.id) {
+    const context = await getLegalAiService()
+      .getOwnedConversationContext(session.user.id, conversationId)
+      .catch(() => null);
+    if (context?.matterId) {
+      const accessibleMatterId = await requireOwnedMatter(
+        { userId: session.user.id, role: session.user.role as UserRole },
+        context.matterId,
+        matterRepository,
+      ).then(
+        (matter) => matter.id,
+        () => null,
+      );
+      if (accessibleMatterId) {
+        redirect(
+          `/matters/${encodeURIComponent(accessibleMatterId)}/ai?conversationId=${encodeURIComponent(conversationId)}`,
+        );
+      }
+    } else if (context) {
+      conversationIsGeneral = true;
+    }
+  }
+  if (conversationIsGeneral && conversationId && session?.user?.id) {
     try {
       const history = await getLegalAiService().getConversationMessages(
         session.user.id,

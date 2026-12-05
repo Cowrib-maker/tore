@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 
 import type { LegalAiSafeCitation } from "@/application/ai/legal-ai-citation";
 import { LegalAiCitationList } from "@/components/legal-ai/legal-ai-citation-list";
+import { SaveToMatterButton } from "@/components/matters/save-to-matter-button";
 import { Button } from "@/components/ui/button";
 import { NativeTextarea } from "@/components/ui/native-select";
 
@@ -14,6 +15,7 @@ type Props = {
 
 type ResearchResult = {
   conversationId: string;
+  messageId: string | null;
   content: string;
   citations: LegalAiSafeCitation[];
 };
@@ -47,6 +49,7 @@ export function MatterResearchPanel({ matterId }: Props) {
       }
       setResult({
         conversationId: body.conversationId,
+        messageId: typeof body.messageId === "string" ? body.messageId : null,
         content: body.content,
         citations: body.citations ?? [],
       });
@@ -85,6 +88,14 @@ export function MatterResearchPanel({ matterId }: Props) {
             {result.content}
           </p>
           <LegalAiCitationList citations={result.citations} />
+          {result.messageId ? (
+            <SaveToMatterButton
+              key={result.messageId}
+              matterId={matterId}
+              messageId={result.messageId}
+              kind="RESEARCH_MEMO"
+            />
+          ) : null}
           <Link
             href={`/matters/${matterId}/ai?conversationId=${result.conversationId}`}
             className="inline-block text-sm text-[#173A66] underline underline-offset-2 hover:text-[#0B1F3A]"

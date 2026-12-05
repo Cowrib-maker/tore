@@ -6,8 +6,11 @@ import { legalAiExtractStatusHint } from "@/application/ai/legal-ai-document-fil
 import { requirePageSession } from "@/application/common/session";
 import { listMatterDocumentsForActor } from "@/application/use-cases/matters/list-matter-documents";
 import { loadMatterOverviewForActor } from "@/application/use-cases/matters/matter-overview";
+import { toMatterWorkProductSummaryDto } from "@/application/use-cases/matters/matter-work-product-dto";
+import { listMatterWorkProductsForActor } from "@/application/use-cases/matters/matter-work-products";
 import { MatterDocumentUpload } from "@/components/matters/matter-document-upload";
 import { MatterResearchPanel } from "@/components/matters/matter-research-panel";
+import { MatterWorkProductList } from "@/components/matters/matter-work-product-list";
 import { MattersShell } from "@/components/matters/matters-shell";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -59,10 +62,12 @@ export default async function MatterOverviewPage({
   // a guessed id must never distinguish "doesn't exist" from "not yours".
   let overview;
   let documents;
+  let workProducts;
   try {
-    [overview, documents] = await Promise.all([
+    [overview, documents, workProducts] = await Promise.all([
       loadMatterOverviewForActor(actor, matterId),
       listMatterDocumentsForActor(actor, matterId),
+      listMatterWorkProductsForActor(actor, matterId),
     ]);
   } catch (error) {
     if (error instanceof DomainError && (error.code === "NOT_FOUND" || error.code === "FORBIDDEN")) {
@@ -150,6 +155,18 @@ export default async function MatterOverviewPage({
           </CardHeader>
           <CardContent>
             <MatterResearchPanel matterId={overview.id} />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Хадгалсан дүгнэлтүүд</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <MatterWorkProductList
+              matterId={overview.id}
+              workProducts={workProducts.map(toMatterWorkProductSummaryDto)}
+            />
           </CardContent>
         </Card>
 

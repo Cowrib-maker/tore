@@ -7,8 +7,11 @@ import { deriveLicenseState } from "@/domain/spell/license-state";
 import { env } from "@/lib/env";
 import { getFileStorage } from "@/infrastructure/storage";
 
-/** Lifetime of the signed installer URL. Long enough to start the download; the transfer itself may outlive it. */
-export const SPELL_INSTALLER_URL_TTL_SECONDS = 60;
+/**
+ * Lifetime of the signed installer URL. Long enough to start the download; the transfer itself may outlive it.
+ * Not exported: a route module may only export handlers/route config (webpack's route type check rejects others).
+ */
+const SPELL_INSTALLER_URL_TTL_SECONDS = 60;
 
 const NO_STORE = { "Cache-Control": "no-store" } as const;
 

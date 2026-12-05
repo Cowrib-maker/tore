@@ -2,7 +2,7 @@
 
 import { useRef } from "react";
 
-import { EMAIL_VERIFICATION_OTP_LENGTH } from "@/domain/services/email-verification-token";
+import { EMAIL_VERIFICATION_OTP_LENGTH } from "@/domain/services/email-verification-otp-format";
 import { cn } from "@/lib/utils";
 
 const cellClassName =

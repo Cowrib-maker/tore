@@ -120,7 +120,9 @@ export class PrismaLegalAiStore implements LegalAiStore {
     caseFileId: string,
   ): Promise<LegalAiCaseConversationSummary[]> {
     return prisma.aIConversation.findMany({
-      where: { userId, caseFileId },
+      // General context only: a Matter-bound conversation never appears in
+      // a case list (it is reachable only through its Matter).
+      where: { userId, caseFileId, matterId: null },
       orderBy: { updatedAt: "desc" },
       select: {
         id: true,
@@ -134,9 +136,12 @@ export class PrismaLegalAiStore implements LegalAiStore {
   async listOwnedRecentConversations(
     userId: string,
     take: number,
+    scope: { matterId: string | null },
   ): Promise<LegalAiRecentConversationSummary[]> {
     return prisma.aIConversation.findMany({
-      where: { userId },
+      // Context filter in the query itself: null = general conversations
+      // only, otherwise exactly one Matter's.
+      where: { userId, matterId: scope.matterId },
       orderBy: { updatedAt: "desc" },
       take,
       select: {
@@ -194,7 +199,7 @@ export class PrismaLegalAiStore implements LegalAiStore {
       where: { conversationId },
       orderBy: { createdAt: "asc" },
       take,
-      select: { role: true, content: true },
+      select: { id: true, role: true, content: true },
     });
     return rows;
   }

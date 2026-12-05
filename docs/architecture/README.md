@@ -21,6 +21,7 @@ They do **not** authorize code by themselves.
 | [ADR-006](./adr-006-spell-licensing-activation.md) | TORE Spell licensing & activation | Accepted | 2026-10-05 |
 | [ADR-007](./adr-007-spell-device-identity.md) | TORE Spell device identity | Accepted | 2026-10-05 |
 | [ADR-008](./adr-008-spell-entitlement-token.md) | TORE Spell entitlement token & offline policy | Accepted | 2026-10-05 |
+| [ADR-009](./adr-009-matter-work-products.md) | Matter Work Products v1 and the `authorizeMatter` seam | Proposed | 2026-11-29 |
 
 ## Template (required sections)
 

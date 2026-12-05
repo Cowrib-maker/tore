@@ -11,6 +11,9 @@ const QUESTION_MAX_LENGTH = 2000;
 
 export type ResearchMatterResult = {
   conversationId: string;
+  /** The persisted ASSISTANT AIMessage id — lets the owner save this exact
+   * answer to the Matter as a work product (only the id ever travels). */
+  messageId: string;
   content: string;
   citations: LegalAiSafeCitation[];
 };
@@ -71,6 +74,7 @@ export async function researchMatterForActor(
 
   return {
     conversationId: result.conversationId,
+    messageId: result.message.id,
     content: result.message.content,
     citations: result.message.citations ?? [],
   };
