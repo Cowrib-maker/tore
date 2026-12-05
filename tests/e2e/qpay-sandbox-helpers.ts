@@ -12,6 +12,18 @@ import { addUtcCalendarMonth } from "@/domain/services/subscription-period";
 import { createQpayGateway } from "@/infrastructure/billing/create-qpay-gateway";
 import { prisma } from "@/infrastructure/database/prisma";
 
+import { assertE2eDatabaseWriteIsSafe } from "../../scripts/lib/e2e-database-safety";
+
+/**
+ * Defense in depth, independent of tests/e2e/setup-env.ts: that guard only
+ * runs when a suite is invoked through vitest.e2e.config.ts's own
+ * setupFiles entry. This module is imported (directly or transitively) by
+ * every E2E file that writes real data — active-session, landing-access,
+ * qpay-sandbox — regardless of which vitest config ran it, so the check is
+ * repeated here too, before any exported function below can be called.
+ */
+assertE2eDatabaseWriteIsSafe({ databaseUrl: process.env.DATABASE_URL, env: process.env });
+
 export const REQUIRED_QPAY_ENV = [
   "QPAY_BASE_URL",
   "QPAY_CLIENT_ID",
