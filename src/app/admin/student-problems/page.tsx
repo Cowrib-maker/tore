@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import Link from "next/link";
 
 import { listProblemsForReviewAction } from "@/application/actions/student-exam.actions";
@@ -5,12 +6,15 @@ import { ProblemReviewRow } from "@/components/student/exam/problem-review-row";
 import { REVIEW_STATUSES, parseExamArea, type ReviewStatus } from "@/domain/student/exam/types";
 import { getLocale } from "@/i18n/get-locale";
 import { getLawyerExamCopy } from "@/i18n/lawyer-exam";
+import { isStudentExamV1Enabled } from "@/lib/feature-flags";
 
 export default async function AdminStudentProblemsPage({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  // TORE_STUDENT_EXAM_V1 off: the feature does not exist (also gated in the layout and actions).
+  if (!isStudentExamV1Enabled()) notFound();
   const locale = await getLocale();
   const params = await searchParams;
   const copy = getLawyerExamCopy(locale);

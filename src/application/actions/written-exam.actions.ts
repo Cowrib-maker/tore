@@ -15,6 +15,11 @@ import {
 } from "@/infrastructure/security/rate-limiter";
 import type { Hint, WrittenExamAttempt } from "@/domain/student/written-exam-types";
 import type { WrittenExamPageState } from "@/application/use-cases/student/get-attempt-history";
+import { isStudentExamV1Enabled } from "@/lib/feature-flags";
+
+// TORE_STUDENT_EXAM_V1 off: every action refuses before rate limiting,
+// guest-session creation or any student_attempts access.
+const DISABLED = { error: "disabled" } as const;
 
 const submitPayloadSchema = z.object({
   problemId: z.string().min(1).max(120),
@@ -32,6 +37,7 @@ export async function submitWrittenAttemptAction(input: {
   answer: string;
   attemptId?: string;
 }): Promise<WrittenExamAttempt | { error: string }> {
+  if (!isStudentExamV1Enabled()) return DISABLED;
   const parsed = submitPayloadSchema.safeParse(input);
   if (!parsed.success) {
     return { error: "invalid" };
@@ -68,6 +74,7 @@ const hintPayloadSchema = z.object({
 export async function requestAttemptHintAction(input: {
   attemptId: string;
 }): Promise<Hint | { error: string }> {
+  if (!isStudentExamV1Enabled()) return DISABLED;
   const parsed = hintPayloadSchema.safeParse(input);
   if (!parsed.success) {
     return { error: "invalid" };
@@ -102,6 +109,7 @@ const pageStatePayloadSchema = z.object({
 export async function getWrittenExamPageStateAction(input: {
   problemId: string;
 }): Promise<WrittenExamPageState | { error: string }> {
+  if (!isStudentExamV1Enabled()) return DISABLED;
   const parsed = pageStatePayloadSchema.safeParse(input);
   if (!parsed.success) {
     return { error: "invalid" };

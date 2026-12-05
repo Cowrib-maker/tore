@@ -20,6 +20,7 @@ import {
   type WorkspaceSideNavItem,
 } from "@/components/workspace/workspace-side-nav";
 import type { Dictionary } from "@/i18n/types";
+import { isStudentExamV1Enabled } from "@/lib/feature-flags";
 import { cn } from "@/lib/utils";
 
 /**
@@ -44,13 +45,17 @@ export function studentSidebarItems(
     },
     { key: "case-study", icon: BriefcaseBusiness, label: "Кейс судалгаа", comingSoonLabel: "Тун удахгүй" },
     { key: "tests", icon: PenSquare, label: "Шалгалтын тест", href: "/student#modules" },
-    {
-      key: "lawyer-exam",
-      icon: Scale,
-      label: "Хуульчийн шалгалт",
-      href: "/student/lawyer-exam",
-      active: active === "lawyer-exam",
-    },
+    // Gated by TORE_STUDENT_EXAM_V1: while it is off the route 404s, so the
+    // item uses the same inert coming-soon state as the other unbuilt items.
+    isStudentExamV1Enabled()
+      ? {
+          key: "lawyer-exam",
+          icon: Scale,
+          label: "Хуульчийн шалгалт",
+          href: "/student/lawyer-exam",
+          active: active === "lawyer-exam",
+        }
+      : { key: "lawyer-exam", icon: Scale, label: "Хуульчийн шалгалт", comingSoonLabel: "Тун удахгүй" },
     { key: "materials", icon: FolderOpen, label: "Хичээлийн материал", href: "/student#modules" },
     { key: "notes", icon: NotebookPen, label: "Тэмдэглэл", comingSoonLabel: "Тун удахгүй" },
     { key: "saved", icon: Bookmark, label: "Хадгалсан", comingSoonLabel: "Тун удахгүй" },

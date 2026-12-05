@@ -7,6 +7,7 @@ import { StudentShell, studentSidebarItems } from "@/components/student/student-
 import { getDictionary } from "@/i18n/get-dictionary";
 import { getLocale } from "@/i18n/get-locale";
 import { getLawyerExamCopy } from "@/i18n/lawyer-exam";
+import { isStudentExamV1Enabled } from "@/lib/feature-flags";
 
 export default async function LawyerExamAttemptPage({
   params,
@@ -15,6 +16,8 @@ export default async function LawyerExamAttemptPage({
   params: Promise<{ attemptId: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  // TORE_STUDENT_EXAM_V1 off: the feature does not exist (also gated in the layout and actions).
+  if (!isStudentExamV1Enabled()) notFound();
   await requirePageSession();
   const locale = await getLocale();
   const [{ attemptId }, query, dict] = await Promise.all([params, searchParams, getDictionary(locale)]);

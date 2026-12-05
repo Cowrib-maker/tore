@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ForbiddenError } from "@/domain/errors/domain-error";
 
@@ -47,6 +47,9 @@ const anonymous = () => h.lookupAuthSession.mockResolvedValue({ session: null, r
 const start = { areas: ["CRIMINAL"], count: 2, minutes: 30 };
 
 beforeEach(async () => {
+  // These suites exercise the feature itself, so it is explicitly enabled;
+  // the default-off behavior is covered in student-exam-feature-flag.test.ts.
+  vi.stubEnv("TORE_STUDENT_EXAM_V1", "1");
   repo = new FakeStudentExamRepository();
   h.repo.current = repo;
   h.lookupAuthSession.mockReset();
@@ -54,6 +57,10 @@ beforeEach(async () => {
   h.consumeRateLimit.mockReset();
   h.consumeRateLimit.mockResolvedValue({ ok: true });
   await seedProblems(repo, "CRIMINAL", 4);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe("anonymous visitors", () => {

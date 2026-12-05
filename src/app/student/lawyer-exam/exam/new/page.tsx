@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import { getExamHubForSession } from "@/application/actions/student-exam.actions";
 import { requirePageSession } from "@/application/common/session";
 import { StartExamForm } from "@/components/student/exam/start-exam-form";
@@ -6,8 +7,11 @@ import { EXAM_AREAS } from "@/domain/student/exam/types";
 import { getDictionary } from "@/i18n/get-dictionary";
 import { getLocale } from "@/i18n/get-locale";
 import { getLawyerExamCopy } from "@/i18n/lawyer-exam";
+import { isStudentExamV1Enabled } from "@/lib/feature-flags";
 
 export default async function NewLawyerExamPage() {
+  // TORE_STUDENT_EXAM_V1 off: the feature does not exist (also gated in the layout and actions).
+  if (!isStudentExamV1Enabled()) notFound();
   await requirePageSession();
   const locale = await getLocale();
   const dict = await getDictionary(locale);

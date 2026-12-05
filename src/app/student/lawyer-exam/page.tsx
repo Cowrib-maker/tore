@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import Link from "next/link";
 
 import { getExamHubForSession } from "@/application/actions/student-exam.actions";
@@ -8,6 +9,7 @@ import { EXAM_AREAS } from "@/domain/student/exam/types";
 import { getDictionary } from "@/i18n/get-dictionary";
 import { getLocale } from "@/i18n/get-locale";
 import { fmt, getLawyerExamCopy } from "@/i18n/lawyer-exam";
+import { isStudentExamV1Enabled } from "@/lib/feature-flags";
 
 const pillPrimary =
   "inline-flex h-11 items-center justify-center rounded-full bg-[#0B1F3A] px-5 text-[13px] font-semibold text-white transition hover:bg-[#16365F]";
@@ -15,6 +17,8 @@ const pillSecondary =
   "inline-flex h-11 items-center justify-center rounded-full border border-[#0B1F3A]/15 bg-white px-5 text-[13px] font-semibold text-[#0B1F3A] transition hover:bg-[#EEF4F2]";
 
 export default async function LawyerExamHubPage() {
+  // TORE_STUDENT_EXAM_V1 off: the feature does not exist (also gated in the layout and actions).
+  if (!isStudentExamV1Enabled()) notFound();
   const locale = await getLocale();
   const [dict, session] = await Promise.all([getDictionary(locale), getSessionUser()]);
   const copy = getLawyerExamCopy(locale);

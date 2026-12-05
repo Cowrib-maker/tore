@@ -8,6 +8,7 @@ import { getWrittenExamProblem } from "@/domain/student/written-exam-problems";
 import { getWrittenExamPageStateUseCase } from "@/application/use-cases/student/get-attempt-history";
 import { resolveGuestSession } from "@/application/legal-ai/resolve-guest-session";
 import { getDictionary } from "@/i18n/get-dictionary";
+import { isStudentExamV1Enabled } from "@/lib/feature-flags";
 
 export default async function StudentCaseStudyPage({
   params,
@@ -25,7 +26,10 @@ export default async function StudentCaseStudyPage({
   // source-backed written-exam / AI-tutor pipeline — see req #9/#14.
   // Civil/criminal stay on the legacy StudentLegalProblem flow below
   // until their own doctrine is built the same way.
-  const writtenExamProblem = getWrittenExamProblem(trackId);
+  // TORE_STUDENT_EXAM_V1 off: skip it entirely (it reads/writes
+  // student_attempts) and fall through to the Production-compatible
+  // StudentLegalProblem flow below, for every track.
+  const writtenExamProblem = isStudentExamV1Enabled() ? getWrittenExamProblem(trackId) : null;
   if (writtenExamProblem) {
     // Read-only: a Server Component page render can't set cookies (only a
     // Server Action or Route Handler can — see resolveGuestSession's other

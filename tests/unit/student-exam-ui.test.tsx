@@ -358,11 +358,14 @@ describe("localization and navigation", () => {
   });
 
   it("the Student sidebar links to the module and highlights it only there", () => {
+    // Enabled explicitly; the default-off coming-soon state is covered in student-exam-feature-flag.test.ts.
+    vi.stubEnv("TORE_STUDENT_EXAM_V1", "1");
     const item = (active: "home" | "library" | "lawyer-exam") => studentSidebarItems(active).find((i) => i.key === "lawyer-exam")!;
     expect(item("lawyer-exam")).toMatchObject({ href: "/student/lawyer-exam", active: true });
     expect(item("home").active).toBe(false);
     // existing Student navigation is untouched
     const keys = studentSidebarItems("home").map((i) => i.key);
     expect(keys).toEqual(expect.arrayContaining(["home", "ai", "library", "case-study", "tests", "materials", "notes", "saved", "billing"]));
+    vi.unstubAllEnvs();
   });
 });

@@ -115,3 +115,21 @@ export const LEGAL_RESEARCH_AGENT_V1_FLAG = "TORE_LEGAL_RESEARCH_AGENT_V1";
 export function isLegalResearchAgentV1Enabled(): boolean {
   return allowFlag(LEGAL_RESEARCH_AGENT_V1_FLAG);
 }
+
+/**
+ * TORE Student exam features: the lawyer-exam hub/runner/results
+ * (/student/lawyer-exam/*), the admin problem review queue
+ * (/admin/student-problems), their server actions, and the
+ * source-backed written exam on /student/[trackId]/case-study.
+ * Must be exactly "1" to enable. Default: OFF — those routes answer 404,
+ * the actions refuse with "disabled", navigation shows the coming-soon
+ * state and case-study keeps the Production-compatible flow. Gated
+ * because they need the student_exam_* / student_attempts tables and
+ * runtime grants, which are not in place on every database. The static
+ * /student learning pages are unaffected.
+ */
+export const STUDENT_EXAM_V1_FLAG = "TORE_STUDENT_EXAM_V1";
+
+export function isStudentExamV1Enabled(): boolean {
+  return allowFlag(STUDENT_EXAM_V1_FLAG);
+}

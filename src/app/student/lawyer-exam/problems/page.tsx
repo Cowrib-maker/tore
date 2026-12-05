@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import Link from "next/link";
 
 import { browseProblemsForSession, listCourtDecisionsForSession } from "@/application/actions/student-exam.actions";
@@ -7,6 +8,7 @@ import { EXAM_AREAS, parseExamArea } from "@/domain/student/exam/types";
 import { getDictionary } from "@/i18n/get-dictionary";
 import { getLocale } from "@/i18n/get-locale";
 import { fmt, getLawyerExamCopy } from "@/i18n/lawyer-exam";
+import { isStudentExamV1Enabled } from "@/lib/feature-flags";
 
 const chip = (active: boolean) =>
   `inline-flex h-9 items-center rounded-full border px-3 text-[13px] font-semibold transition ${
@@ -18,6 +20,8 @@ export default async function LawyerExamProblemsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  // TORE_STUDENT_EXAM_V1 off: the feature does not exist (also gated in the layout and actions).
+  if (!isStudentExamV1Enabled()) notFound();
   await requirePageSession();
   const locale = await getLocale();
   const [dict, params] = await Promise.all([getDictionary(locale), searchParams]);

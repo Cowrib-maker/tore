@@ -20,13 +20,14 @@ import {
   type StartExamInput,
 } from "@/application/student-exam/exam-service";
 import { UserRole } from "@/domain/enums";
+import { isStudentExamV1Enabled } from "@/lib/feature-flags";
 import { REVIEW_STATUSES, type ReviewStatus } from "@/domain/student/exam/types";
 import { studentExamRepository } from "@/infrastructure/repositories/prisma-student-exam-repository";
 import { consumeRateLimit, PROFILE_WRITE_RATE_LIMIT } from "@/infrastructure/security/rate-limiter";
 
 const deps = (): ExamDeps => ({ studentExamRepository, now: () => new Date(), randomSeed: () => randomUUID() });
 
-type Guard = "unauthenticated" | "rate_limited" | "failed";
+type Guard = "disabled" | "unauthenticated" | "rate_limited" | "failed";
 
 /** Identity comes from the server session only; the browser never names a user. */
 async function sessionUserId(): Promise<string | null> {
@@ -39,6 +40,8 @@ async function guarded<T>(
   limit: { limit: number; windowMs: number } | null,
   run: (userId: string) => Promise<T>,
 ): Promise<T | { ok: false; error: Guard }> {
+  // Feature off: refuse before any session, rate-limit or repository access.
+  if (!isStudentExamV1Enabled()) return { ok: false, error: "disabled" };
   const userId = await sessionUserId();
   if (!userId) return { ok: false, error: "unauthenticated" };
   try {
@@ -118,6 +121,7 @@ export async function listCourtDecisionsForSession() {
 // ── reviewer (admin) ─────────────────────────────────────────────────────────
 
 export async function listProblemsForReviewAction(statuses?: ReviewStatus[]) {
+  if (!isStudentExamV1Enabled()) return { ok: false as const, error: "disabled" as const };
   try {
     await requireActor(UserRole.ADMIN);
     const wanted = (statuses ?? []).filter((s) => (REVIEW_STATUSES as readonly string[]).includes(s));
@@ -134,6 +138,7 @@ export async function setProblemReviewAction(input: {
   topic?: string | null;
   difficulty?: number | null;
 }) {
+  if (!isStudentExamV1Enabled()) return { ok: false as const, error: "disabled" as const };
   try {
     const actor = await requireActor(UserRole.ADMIN);
     if (!(REVIEW_STATUSES as readonly string[]).includes(input.status)) return { ok: false as const, error: "invalid" as const };
