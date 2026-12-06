@@ -215,6 +215,9 @@ export type Dictionary = {
     loginDescription: string;
     sessionReplaced: string;
     sessionReplacedHint: string;
+    loginInvalidCredentials: string;
+    loginAccountInactive: string;
+    loginUnexpectedError: string;
     email: string;
     password: string;
     signingIn: string;
@@ -288,6 +291,7 @@ export type Dictionary = {
     alreadyHave: string;
     forgotTitle: string;
     forgotDescription: string;
+    forgotSuccess: string;
     sendReset: string;
     sending: string;
     backToSignIn: string;

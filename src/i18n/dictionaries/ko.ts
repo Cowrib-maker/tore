@@ -378,6 +378,9 @@ export const ko: Dictionary = {
     sessionReplaced:
       "Таны бүртгэлээр өөр төхөөрөмжөөс нэвтэрсэн тул энэ төхөөрөмжийн сесс дуусгавар боллоо.",
     sessionReplacedHint: "Шинээр нэвтрэхийн тулд дахин нэвтэрнэ үү.",
+    loginInvalidCredentials: "이메일 또는 비밀번호가 올바르지 않습니다.",
+    loginAccountInactive: "계정이 활성 상태가 아닙니다.",
+    loginUnexpectedError: "예기치 않은 오류가 발생했습니다. 다시 시도해 주세요.",
     email: "이메일",
     password: "비밀번호",
     signingIn: "로그인 중…",
@@ -461,6 +464,7 @@ export const ko: Dictionary = {
     forgotTitle: "비밀번호 재설정",
     forgotDescription:
       "계정 이메일을 입력하세요. 계정이 있으면 일회용 재설정 링크를 보냅니다.",
+    forgotSuccess: "해당 이메일로 계정이 있으면 비밀번호 재설정 링크를 보냈습니다.",
     sendReset: "재설정 링크 보내기",
     sending: "잠시만 기다려 주세요…",
     backToSignIn: "로그인으로 돌아가기",

@@ -436,6 +436,9 @@ export const en: Dictionary = {
     sessionReplaced:
       "Таны бүртгэлээр өөр төхөөрөмжөөс нэвтэрсэн тул энэ төхөөрөмжийн сесс дуусгавар боллоо.",
     sessionReplacedHint: "Шинээр нэвтрэхийн тулд дахин нэвтэрнэ үү.",
+    loginInvalidCredentials: "Invalid email or password.",
+    loginAccountInactive: "Your account is not active.",
+    loginUnexpectedError: "An unexpected error occurred. Please try again.",
     email: "Email",
     password: "Password",
     signingIn: "Signing in…",
@@ -522,6 +525,7 @@ export const en: Dictionary = {
     forgotTitle: "Reset your password",
     forgotDescription:
       "Enter your account email. If an account exists, we will send a one-time reset link.",
+    forgotSuccess: "If an account exists for that email, a password reset link has been sent.",
     sendReset: "Send reset link",
     sending: "Please wait…",
     backToSignIn: "Back to sign in",

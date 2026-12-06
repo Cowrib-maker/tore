@@ -17,6 +17,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
+import { loginErrorText } from "@/components/auth/login-error-text";
 import type { Dictionary } from "@/i18n/types";
 
 const initialState: ActionState = {};
@@ -31,6 +32,7 @@ export function LoginForm({
   sessionReplaced?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(loginAction, initialState);
+  const errorText = loginErrorText(state, copy);
   const registerHref = callbackUrl
     ? `/register/client?callbackUrl=${encodeURIComponent(callbackUrl)}`
     : "/register/client";
@@ -57,14 +59,14 @@ export function LoginForm({
                 <p className="mt-1 text-destructive/90">{copy.sessionReplacedHint}</p>
               </div>
             ) : null}
-            {state.error && (
+            {errorText && (
               <div
                 id="login-form-error"
                 role="alert"
                 aria-live="assertive"
                 className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive"
               >
-                {state.error}
+                {errorText}
               </div>
             )}
             <div className="space-y-2">
@@ -76,8 +78,8 @@ export function LoginForm({
                 placeholder={copy.emailPlaceholder}
                 required
                 autoComplete="email"
-                aria-invalid={Boolean(state.error)}
-                aria-describedby={state.error ? "login-form-error" : undefined}
+                aria-invalid={Boolean(errorText)}
+                aria-describedby={errorText ? "login-form-error" : undefined}
               />
             </div>
             <div className="space-y-2">
@@ -87,8 +89,8 @@ export function LoginForm({
                 name="password"
                 required
                 autoComplete="current-password"
-                aria-invalid={Boolean(state.error)}
-                aria-describedby={state.error ? "login-form-error" : undefined}
+                aria-invalid={Boolean(errorText)}
+                aria-describedby={errorText ? "login-form-error" : undefined}
                 showLabel={copy.showPassword}
                 hideLabel={copy.hidePassword}
               />

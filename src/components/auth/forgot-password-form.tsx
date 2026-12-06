@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { registrationErrorText } from "@/components/auth/registration-error-text";
 import type { Dictionary } from "@/i18n/types";
 import { cn } from "@/lib/utils";
 
@@ -26,6 +27,7 @@ export function ForgotPasswordForm({ copy }: { copy: Dictionary["auth"] }) {
     requestPasswordResetAction,
     initialState,
   );
+  const errorText = registrationErrorText(state, copy);
 
   return (
     <Card className="w-full max-w-md">
@@ -35,19 +37,19 @@ export function ForgotPasswordForm({ copy }: { copy: Dictionary["auth"] }) {
       </CardHeader>
       <form action={formAction}>
         <CardContent className="space-y-4">
-          {state.error && (
+          {errorText && (
             <div
               id="forgot-password-form-error"
               role="alert"
               aria-live="assertive"
               className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive"
             >
-              {state.error}
+              {errorText}
             </div>
           )}
           {state.success && state.message && (
             <div className="rounded-md bg-emerald-500/10 px-3 py-2 text-sm text-emerald-800">
-              {state.message}
+              {copy.forgotSuccess}
             </div>
           )}
           <div className="space-y-2">
@@ -59,9 +61,9 @@ export function ForgotPasswordForm({ copy }: { copy: Dictionary["auth"] }) {
               placeholder={copy.emailPlaceholder}
               required
               autoComplete="email"
-              aria-invalid={Boolean(state.error)}
+              aria-invalid={Boolean(errorText)}
               aria-describedby={
-                state.error ? "forgot-password-form-error" : undefined
+                errorText ? "forgot-password-form-error" : undefined
               }
             />
           </div>

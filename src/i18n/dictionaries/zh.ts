@@ -377,6 +377,9 @@ export const zh: Dictionary = {
     sessionReplaced:
       "Таны бүртгэлээр өөр төхөөрөмжөөс нэвтэрсэн тул энэ төхөөрөмжийн сесс дуусгавар боллоо.",
     sessionReplacedHint: "Шинээр нэвтрэхийн тулд дахин нэвтэрнэ үү.",
+    loginInvalidCredentials: "电子邮箱或密码不正确。",
+    loginAccountInactive: "您的账户未激活。",
+    loginUnexpectedError: "发生意外错误，请重试。",
     email: "电子邮箱",
     password: "密码",
     signingIn: "正在登录…",
@@ -456,6 +459,7 @@ export const zh: Dictionary = {
     forgotTitle: "重置密码",
     forgotDescription:
       "请输入账户电子邮箱。如账户存在，我们将发送一次性重置链接。",
+    forgotSuccess: "如果该电子邮箱存在账户，我们已发送密码重置链接。",
     sendReset: "发送重置链接",
     sending: "请稍候…",
     backToSignIn: "返回登录",

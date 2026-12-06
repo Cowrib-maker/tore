@@ -56,8 +56,11 @@ export function clientRejectMatterDocument(file: {
   if (file.size > MATTER_DOCUMENT_MAX_BYTES) {
     return MATTER_DOCUMENT_SIZE_MESSAGE;
   }
+  // Pass the fields explicitly: a browser File keeps name/type/size as
+  // prototype getters, so spreading it (`...file`) drops name and type.
   const shared = clientRejectLegalAiDocument({
-    ...file,
+    name: file.name,
+    type: file.type,
     size: Math.min(file.size, 1),
   });
   if (shared) {
