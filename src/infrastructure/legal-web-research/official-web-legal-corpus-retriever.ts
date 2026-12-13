@@ -50,9 +50,15 @@ import type { IKnowledgeRepository } from "@/engine/knowledge/types";
 import { inferLegalDomainFromText } from "@/engine/knowledge/repository/article-search";
 import { detectExactCitation, type DetectedExactCitation } from "@/engine/citation";
 import {
-  candidateLawIdsForDomain,
+  canonicalLawEntryById,
+  candidateLawPlanForQuestion,
   resolveCanonicalLawIdentity,
 } from "@/engine/citation/canonical-law-titles";
+import {
+  isSatelliteActTitle,
+  normalizeLawTitle,
+  rankAcrossLawsRoundRobin,
+} from "@/engine/citation/law-title-identity";
 import {
   CitationVerificationStatus,
   type LegalCitationVerifyResult,
@@ -125,6 +131,25 @@ const DEADLINE_EXCEEDED = Symbol("deadline_exceeded");
  * still apply on their own schedule) — this only bounds how long the
  * CALLER waits, which is what actually protects the chat turn.
  */
+/**
+ * A fetched page may stand for a canonical law only if its own title is
+ * one of that law's accepted titles and it is not a satellite act. Laws
+ * outside the canonical registry (found by title discovery — including a
+ * satellite act the user cited by name) are already title-checked against
+ * the citation by extractVerifiedLegalInfoArticle.
+ */
+function pageIsCanonicalLaw(lawId: string, pageTitle: string): boolean {
+  const entry = canonicalLawEntryById(lawId);
+  if (!entry) {
+    return true;
+  }
+  if (isSatelliteActTitle(pageTitle)) {
+    return false;
+  }
+  const title = normalizeLawTitle(pageTitle);
+  return entry.acceptedTitles.some((accepted) => normalizeLawTitle(accepted) === title);
+}
+
 async function withDeadline<T>(work: Promise<T>, ms: number): Promise<T | typeof DEADLINE_EXCEEDED> {
   let timer: ReturnType<typeof setTimeout>;
   const deadline = new Promise<typeof DEADLINE_EXCEEDED>((resolve) => {
@@ -189,10 +214,8 @@ export class OfficialWebLegalCorpusRetriever implements LegalCorpusRetriever {
     }
 
     const domain = inferLegalDomainFromText(questionText);
-    const candidateLawIds = candidateLawIdsForDomain(domain).slice(
-      0,
-      MAX_OPEN_QUESTION_CANDIDATE_LAWS,
-    );
+    const plan = candidateLawPlanForQuestion(domain, questionText);
+    const candidateLawIds = plan.lawIds.slice(0, MAX_OPEN_QUESTION_CANDIDATE_LAWS);
     if (candidateLawIds.length === 0) {
       return unavailable("not_found");
     }
@@ -203,7 +226,12 @@ export class OfficialWebLegalCorpusRetriever implements LegalCorpusRetriever {
     }
 
     const outcome = await withDeadline(
-      this.collectRelevantAuthorities(questionText, candidateLawIds, input.explicitRelations ?? []),
+      this.collectRelevantAuthorities(
+        questionText,
+        candidateLawIds,
+        plan.mode === "round_robin",
+        input.explicitRelations ?? [],
+      ),
       this.overallDeadlineMs,
     );
     if (outcome === DEADLINE_EXCEEDED) {
@@ -223,25 +251,37 @@ export class OfficialWebLegalCorpusRetriever implements LegalCorpusRetriever {
   /**
    * Network-bound half of one open-question lookup: fetches each candidate
    * law's page (same allowlisted crawler as exact citations) and ranks its
-   * articles against the question. Stops once MAX_OPEN_QUESTION_AUTHORITIES
-   * is reached. A candidate that fails to fetch is skipped, not fatal —
-   * the failure reason is only surfaced if EVERY candidate failed to fetch
-   * and nothing was found, so one candidate law's outage never masks a real
-   * match on another.
+   * articles against the question. A candidate that fails to fetch is
+   * skipped, not fatal — the failure reason is only surfaced if EVERY
+   * candidate failed to fetch and nothing was found, so one candidate law's
+   * outage never masks a real match on another.
+   *
+   * Priority mode (rankAcrossLaws=false): the first law with any match
+   * answers and later laws are never mixed in to fill remaining slots — that
+   * is how Civil Code articles once became the "sources" for a Labor Law
+   * question. Ranked mode (rankAcrossLaws=true, a question spanning laws):
+   * each law is ranked on its own and combined with
+   * rankAcrossLawsRoundRobin — every law with a match gets its best article
+   * in, then remaining slots go by score, so neither law can take every slot
+   * on the strength of weak matches.
+   *
+   * A fetched page whose title is not the canonical law's own title (wrong
+   * law, or a repealing/implementing act) contributes nothing.
    */
   private async collectRelevantAuthorities(
     questionText: string,
     candidateLawIds: readonly string[],
+    rankAcrossLaws: boolean,
     explicitRelations: readonly LegalTemporalExplicitRelation[],
   ): Promise<{ authorities: LegalCorpusAuthority[]; failureReason?: LegalCorpusUnavailableReason }> {
     const intent = parseLegalTemporalQueryIntent(questionText);
     const nowIsoDate = this.now().toISOString().slice(0, 10);
-    const authorities: LegalCorpusAuthority[] = [];
+    const scored: { authority: LegalCorpusAuthority; score: number; lawOrder: number }[] = [];
     let failureReason: LegalCorpusUnavailableReason | undefined;
     let anyFetchSucceeded = false;
 
-    for (const lawId of candidateLawIds) {
-      if (authorities.length >= MAX_OPEN_QUESTION_AUTHORITIES) {
+    for (const [lawOrder, lawId] of candidateLawIds.entries()) {
+      if (!rankAcrossLaws && scored.length > 0) {
         break;
       }
       const officialUrl = legalInfoDetailUrl(lawId);
@@ -252,12 +292,13 @@ export class OfficialWebLegalCorpusRetriever implements LegalCorpusRetriever {
       }
       anyFetchSucceeded = true;
 
-      const matches = await extractRelevantLegalInfoArticles({
+      const extracted = await extractRelevantLegalInfoArticles({
         html: fetched.html,
         sourceUrl: officialUrl,
         questionText,
-        maxResults: MAX_OPEN_QUESTION_AUTHORITIES - authorities.length,
+        maxResults: MAX_OPEN_QUESTION_AUTHORITIES,
       });
+      const matches = extracted.filter((match) => pageIsCanonicalLaw(lawId, match.documentTitle));
 
       for (const match of matches) {
         const proof = evaluateVersionForTemporalQuery(
@@ -280,7 +321,7 @@ export class OfficialWebLegalCorpusRetriever implements LegalCorpusRetriever {
 
         const bytes = new TextEncoder().encode(fetched.html);
         const documentVersionId = contentSha256Hex(bytes);
-        authorities.push({
+        const authority: LegalCorpusAuthority = {
           nodeId: `legalinfo-live:${lawId}:${match.articleNumber}`,
           documentId: `legalinfo-live:${lawId}`,
           documentVersionId,
@@ -298,14 +339,23 @@ export class OfficialWebLegalCorpusRetriever implements LegalCorpusRetriever {
           article: match.articleNumber,
           paragraph: null,
           sourceType: LEGALINFO_LIVE_SOURCE_TYPE,
-        });
-        if (authorities.length >= MAX_OPEN_QUESTION_AUTHORITIES) {
-          break;
-        }
+        };
+        scored.push({ authority, score: match.score, lawOrder });
       }
 
       this.cacheBestEffort(fetched.html, officialUrl, lawId);
     }
+
+    // Matches of one law arrive score-sorted already. Priority mode only
+    // ever holds one law; ranked mode combines the laws round-robin.
+    const groups = candidateLawIds.map((_, lawOrder) =>
+      scored
+        .filter((entry) => entry.lawOrder === lawOrder)
+        .map((entry) => ({ item: entry.authority, score: entry.score })),
+    );
+    const authorities = rankAcrossLaws
+      ? rankAcrossLawsRoundRobin(groups, MAX_OPEN_QUESTION_AUTHORITIES)
+      : scored.slice(0, MAX_OPEN_QUESTION_AUTHORITIES).map((entry) => entry.authority);
 
     if (authorities.length === 0 && !anyFetchSucceeded && failureReason) {
       return { authorities: [], failureReason };
@@ -394,6 +444,11 @@ export class OfficialWebLegalCorpusRetriever implements LegalCorpusRetriever {
       paragraph: citation.paragraph,
     });
     if (extracted.kind === "not_found") {
+      return this.missResult("not_found");
+    }
+    if (extracted.kind === "found" && !pageIsCanonicalLaw(candidate.lawId, extracted.article.documentTitle)) {
+      // The canonical lawId's page is not (or no longer) that law — never
+      // bind the citation to whatever the id now serves.
       return this.missResult("not_found");
     }
     if (extracted.kind === "repealed") {

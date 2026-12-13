@@ -296,6 +296,26 @@ function buildDocumentWhere(query: KnowledgeArticleSearchQuery): PrismaWhere {
   if (query.lawId) {
     and.push({ lawId: query.lawId });
   }
+  if (query.excludeLawIds?.length) {
+    // NULL-safe: SQL "law_id NOT IN (...)" is NULL for rows without a lawId,
+    // which would silently drop them too.
+    and.push({ OR: [{ lawId: null }, { lawId: { notIn: [...query.excludeLawIds] } }] });
+  }
+  if (query.excludeLawIdlessTitles?.length) {
+    // Only rows with no lawId; exact case-insensitive title equality.
+    and.push({
+      NOT: {
+        AND: [
+          { OR: [{ lawId: null }, { lawId: "" }] },
+          {
+            OR: query.excludeLawIdlessTitles.map((title) => ({
+              title: { equals: title, mode: "insensitive" },
+            })),
+          },
+        ],
+      },
+    });
+  }
   if (query.titleTerms?.length) {
     and.push({
       OR: query.titleTerms.map((term) => ({

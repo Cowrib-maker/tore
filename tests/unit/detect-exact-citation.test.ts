@@ -34,7 +34,7 @@ describe("detectExactCitation", () => {
       article: "43",
       paragraph: null,
       locator: "art-43",
-      preferredLawIds: ["565"],
+      preferredLawIds: ["16230709635751"],
     });
   });
 
@@ -127,7 +127,7 @@ describe("detectExactCitation", () => {
       expect(result).not.toBeNull();
       expect(result?.titleHint).toBe("Хөдөлмөрийн тухай");
       expect(result?.article).toBe("43");
-      expect(result?.preferredLawIds).toEqual(["565"]);
+      expect(result?.preferredLawIds).toEqual(["16230709635751"]);
     });
   });
 

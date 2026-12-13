@@ -7,12 +7,12 @@ describe("candidateLawIdsForDomain", () => {
     expect(candidateLawIdsForDomain("CRIMINAL")).toEqual(["11634"]);
   });
 
-  it("maps CIVIL to both the Civil Code and the Labor Law — matching DOMAIN_DOCUMENT_TYPES.CIVIL's LABOR_LAW grouping", () => {
-    expect(candidateLawIdsForDomain("CIVIL")).toEqual(["299", "565"]);
+  it("maps CIVIL to the Civil Code only — the Labor Law is chosen per question, never added automatically", () => {
+    expect(candidateLawIdsForDomain("CIVIL")).toEqual(["299"]);
   });
 
   it("is case-insensitive", () => {
-    expect(candidateLawIdsForDomain("civil")).toEqual(["299", "565"]);
+    expect(candidateLawIdsForDomain("civil")).toEqual(["299"]);
   });
 
   it("returns an empty list for ADMINISTRATIVE — no canonical entry yet, never guesses", () => {

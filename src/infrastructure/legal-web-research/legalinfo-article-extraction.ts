@@ -214,6 +214,17 @@ export type RelevantLegalInfoArticle = {
 export const MIN_RELEVANT_ARTICLE_SCORE = 0.5;
 
 /**
+ * Subject-bearing search terms of an open question. tokenizeSearchTerms
+ * already drops request meta words ("хуулийн", "зүйл", "заалтаар",
+ * "хариулна"…) — shared with the local corpus tier — which nearly every
+ * statute article contains and which otherwise let an unrelated article
+ * clear MIN_RELEVANT_ARTICLE_SCORE.
+ */
+export function relevantQuestionTerms(questionText: string, limit = 10): string[] {
+  return tokenizeSearchTerms(questionText, limit);
+}
+
+/**
  * Parses an already-fetched LegalInfo.mn detail page and ranks its
  * (non-repealed) articles by search-term overlap against an open legal
  * question — this tier's equivalent of KnowledgeLegalCorpusRetriever's
@@ -221,7 +232,7 @@ export const MIN_RELEVANT_ARTICLE_SCORE = 0.5;
  * scoped to one already-identified, allowlisted law page instead of a
  * free-text web or database search: the caller (OfficialWebLegalCorpusRetriever)
  * only ever fetches one of a small, hand-verified set of candidate laws for
- * the question's inferred domain (see candidateLawIdsForDomain), never an
+ * the question's inferred domain (see candidateLawPlanForQuestion), never an
  * arbitrary site-wide search. A law with no article scoring at or above
  * MIN_RELEVANT_ARTICLE_SCORE returns an empty list — never a guess.
  */
@@ -252,7 +263,7 @@ export async function extractRelevantLegalInfoArticles(input: {
     return [];
   }
 
-  const terms = tokenizeSearchTerms(input.questionText, 10);
+  const terms = relevantQuestionTerms(input.questionText, 10);
   if (terms.length === 0) {
     return [];
   }
