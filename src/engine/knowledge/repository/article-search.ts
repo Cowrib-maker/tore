@@ -10,6 +10,7 @@ import {
   type KnowledgeChunk,
   type StoredKnowledgeDocument,
 } from "../types";
+import { titleNormForStore } from "../title-norm";
 
 /**
  * Cyrillic titles must not rely on `\b` (JS word boundaries are ASCII-only
@@ -678,8 +679,9 @@ export function filterDocumentsForSearch(
       }
     }
     if (query.excludeLawIdlessTitles?.length && !document.provenance?.lawId?.trim()) {
-      const title = document.title.toLocaleLowerCase("mn-MN");
-      if (query.excludeLawIdlessTitles.some((excluded) => excluded.toLocaleLowerCase("mn-MN") === title)) {
+      // Same rule as the Prisma store: exact equality of title_norm values.
+      const titleNorm = titleNormForStore(document.title);
+      if (query.excludeLawIdlessTitles.some((excluded) => titleNormForStore(excluded) === titleNorm)) {
         return false;
       }
     }

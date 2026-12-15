@@ -147,8 +147,10 @@ export type KnowledgeArticleSearchQuery = {
   excludeLawIds?: readonly string[];
   /**
    * Leaves out documents WITHOUT a lawId whose title equals one of these
-   * (case-insensitive, exact — not a substring). For rows that cannot be
-   * excluded by excludeLawIds because their lawId was never stored.
+   * after titleNormForStore on both sides (case and whitespace runs folded,
+   * nothing else — exact, not a substring). In Postgres this compares the
+   * generated column title_norm. For rows that cannot be excluded by
+   * excludeLawIds because their lawId was never stored.
    */
   excludeLawIdlessTitles?: readonly string[];
   /** SQL title constraints used by deterministic exact-citation lookup. */

@@ -1,4 +1,5 @@
 import { inferLegalQuestionTopics } from "@/engine/knowledge/repository/article-search";
+import { titleNormForStore } from "@/engine/knowledge/title-norm";
 
 import { namesSatelliteAct, normalizeLawTitle, type CanonicalLawRef } from "./law-title-identity";
 import type { DetectedExactCitation } from "./parse-exact-citation-query";
@@ -106,6 +107,17 @@ export function lawIdlessExclusionTitles(lawId: string): readonly string[] {
     }
   }
   return [...forms];
+}
+
+export { titleNormForStore };
+
+/**
+ * The lawIdlessExclusionTitles forms as title_norm values — what a store
+ * query compares legal_knowledge_documents.title_norm against with exact
+ * equality (IN), never LIKE.
+ */
+export function lawIdlessExclusionTitleNorms(lawId: string): readonly string[] {
+  return [...new Set(lawIdlessExclusionTitles(lawId).map(titleNormForStore))];
 }
 
 export function canonicalLawEntryById(lawId: string): CanonicalLawEntry | null {

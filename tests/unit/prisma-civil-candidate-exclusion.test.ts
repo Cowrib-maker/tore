@@ -3,9 +3,14 @@ import { describe, expect, it } from "vitest";
 import type { ArchiveService } from "@/engine/data/archive";
 import {
   LABOR_LAW_LAW_ID,
+  lawIdlessExclusionTitleNorms,
   lawIdlessExclusionTitles,
   REPEALED_LABOR_LAW_ID,
+  titleNormForStore,
 } from "@/engine/citation/canonical-law-titles";
+import { KnowledgeDocumentKind } from "@/engine/knowledge";
+import { InMemoryKnowledgeRepository } from "@/engine/knowledge/repository";
+import type { StoredKnowledgeDocument } from "@/engine/knowledge/types";
 import type { PrismaDbClient } from "@/infrastructure/database/prisma-client";
 import { KnowledgeLegalCorpusRetriever } from "@/infrastructure/ai/knowledge-legal-corpus-retriever";
 import { PrismaKnowledgeRepository } from "@/infrastructure/repositories/prisma-legal-knowledge-repository";
@@ -27,6 +32,18 @@ import { PrismaKnowledgeRepository } from "@/infrastructure/repositories/prisma-
  * Postgres locale where ILIKE folds Cyrillic.
  */
 type Row = Record<string, unknown>;
+
+const NBSP = String.fromCharCode(0xa0);
+
+/**
+ * Stand-in for the generated column title_norm =
+ * lower(btrim(regexp_replace(title, '[[:space:]]+', ' ', 'g'))). Written
+ * independently of titleNormForStore (Unicode property escape instead of the
+ * explicit White_Space list) so the two cross-check each other.
+ */
+function generatedTitleNorm(title: string): string {
+  return title.replace(/\p{White_Space}+/gu, " ").replace(/^ +| +$/g, "").toLowerCase();
+}
 
 function lower(value: unknown): string {
   return String(value).toLocaleLowerCase("mn-MN");
@@ -78,6 +95,7 @@ function documentRow(input: { id: string; lawId: string | null; title: string; a
     sourceUrl: url,
     lawId: input.lawId,
     title: input.title,
+    titleNorm: generatedTitleNorm(input.title),
     kind: "HTML",
     language: "mn",
     jurisdiction: "MN",
@@ -238,12 +256,15 @@ describe("PrismaKnowledgeRepository — lawId-less Labor Law rows are excluded f
     }
   });
 
-  it("puts an exact, case-insensitive title exclusion limited to lawId-less rows into the CIVIL WHERE", async () => {
+  it("puts an exact title_norm IN exclusion limited to lawId-less rows into the CIVIL WHERE", async () => {
     const { articleCalls } = await askCivil([corpus().civil]);
     const where = JSON.stringify(articleCalls);
 
     expect(where).toContain('{"NOT":{"AND":[{"OR":[{"lawId":null},{"lawId":""}]}');
-    expect(where).toContain(JSON.stringify({ title: { equals: laborTitle, mode: "insensitive" } }));
+    expect(where).toContain(JSON.stringify({ titleNorm: { in: lawIdlessExclusionTitleNorms(LABOR_LAW_LAW_ID) } }));
+    // No pattern match on title_norm at all, and no Labor Law title pattern
+    // (the CIVIL domain filter's own `title contains` hints are unrelated).
+    expect(where).not.toMatch(/"titleNorm":\{"(?:contains|startsWith|endsWith)":/u);
     expect(where).not.toMatch(/"title":\{"(?:contains|startsWith|endsWith)":"ХӨДӨЛМӨРИЙН/u);
   });
 
@@ -298,5 +319,155 @@ describe("PrismaKnowledgeRepository — lawId-less Labor Law rows are excluded f
       ]);
     }
     expect(JSON.stringify(articleCalls)).not.toContain('"lawId":""');
+  });
+});
+
+describe("W3 — lawId-less Labor Law titles with whitespace variants are excluded via title_norm", () => {
+  const CIVIL_URL = "https://legalinfo.mn/mn/detail?lawId=299";
+  const laborRowsTitled = (title: string, count = 60, id = "labor-variant") =>
+    documentRow({
+      id,
+      lawId: null,
+      title,
+      articles: Array.from({ length: count }, (_, index) => ({ number: String(index + 1), text: DISMISSAL, order: index })),
+    });
+
+  async function civilAuthorities(documents: ReturnType<typeof documentRow>[]) {
+    const { db } = fakeDb(documents);
+    const retriever = new KnowledgeLegalCorpusRetriever(new PrismaKnowledgeRepository({} as ArchiveService, db));
+    const result = await retriever.retrieveLegalQuestion({ question: QUESTION, query: QUESTION, locator: null });
+    return result.kind === "retrieved" ? result.authorities.map((authority) => authority.sourceUrl ?? authority.title) : [];
+  }
+
+  async function civilSqlKept(documents: ReturnType<typeof documentRow>[]) {
+    const { db } = fakeDb(documents);
+    const hits = await new PrismaKnowledgeRepository({} as ArchiveService, db).searchArticles({
+      text: QUESTION,
+      domain: "CIVIL",
+      excludeLawIds: [LABOR_LAW_LAW_ID, REPEALED_LABOR_LAW_ID],
+      excludeLawIdlessTitles: lawIdlessExclusionTitles(LABOR_LAW_LAW_ID),
+      jurisdiction: "MN",
+      officialSourceKinds: "all",
+      limit: 50,
+    });
+    return new Set(hits.map((hit: { documentId: string }) => hit.documentId));
+  }
+
+  it.each([
+    ["W3 double space", "ХӨДӨЛМӨРИЙН  ТУХАЙ"],
+    ["W3b tab + revised-edition suffix", "ХӨДӨЛМӨРИЙН\tТУХАЙ /Шинэчилсэн найруулга/"],
+    ["W3c leading/trailing whitespace", "  хөдөлмөрийн тухай хууль  "],
+    ["W3d NBSP", `ХӨДӨЛМӨРИЙН${NBSP}ТУХАЙ`],
+  ])("%s: 60 lawId-less rows no longer starve the window — the Civil Code is cited", async (_name, title) => {
+    expect(await civilAuthorities([laborRowsTitled(title), corpus().civil])).toEqual([CIVIL_URL]);
+  });
+
+  it("N1: a lawId-less ХАБЭА title with a double space stays a candidate and is cited", async () => {
+    const safety = documentRow({ id: "safety-2sp", lawId: null, title: "ХӨДӨЛМӨРИЙН  АЮУЛГҮЙ БАЙДАЛ, ЭРҮҮЛ АХУЙН ТУХАЙ", articles: [{ number: "1", text: DISMISSAL, order: 1 }] });
+    expect(await civilSqlKept([safety])).toEqual(new Set(["safety-2sp"]));
+    expect(await civilAuthorities([safety])).toEqual(["https://legalinfo.mn/mn/detail?lawId=safety-2sp"]);
+  });
+
+  it("N2: a lawId-less repealing act with a double space is NOT excluded in SQL (the post-filter rejects it)", async () => {
+    const repeal = documentRow({ id: "repeal-2sp", lawId: null, title: "ХӨДӨЛМӨРИЙН ТУХАЙ  ХУУЛЬ ХҮЧИНГҮЙ БОЛСОНД ТООЦОХ ТУХАЙ", articles: [{ number: "1", text: DISMISSAL, order: 1 }] });
+    expect(await civilSqlKept([repeal])).toEqual(new Set(["repeal-2sp"]));
+    expect(await civilAuthorities([repeal])).toEqual([]);
+  });
+
+  it("N3: the lawId-tagged Labor Law with a double-space title is still retrieved for a labor question", async () => {
+    const laborQuestion = "Ажил олгогч байгууллага хасагдсан үед хөдөлмөрийн гэрээг цуцлах уу?";
+    const laborText = "Байгууллага татан буугдсан, орон тоо хасагдсан бол ажил олгогч хөдөлмөрийн гэрээг цуцална.";
+    const tagged = documentRow({ id: "labor-id-2sp", lawId: LABOR_LAW_LAW_ID, title: "ХӨДӨЛМӨРИЙН  ТУХАЙ /Шинэчилсэн найруулга/", articles: [{ number: "80", text: laborText, order: 0 }] });
+    const { db } = fakeDb([tagged]);
+    const retriever = new KnowledgeLegalCorpusRetriever(new PrismaKnowledgeRepository({} as ArchiveService, db));
+
+    const result = await retriever.retrieveLegalQuestion({ question: laborQuestion, query: laborQuestion, locator: null });
+
+    expect(result.kind).toBe("retrieved");
+    if (result.kind === "retrieved") {
+      expect(result.authorities.map((authority) => authority.sourceUrl)).toEqual([`https://legalinfo.mn/mn/detail?lawId=${LABOR_LAW_LAW_ID}`]);
+    }
+  });
+
+  it("U1: the in-memory search and the Prisma (title_norm) WHERE keep exactly the same documents", async () => {
+    const fixtures = [
+      ["u-null-canonical", null, "ХӨДӨЛМӨРИЙН ТУХАЙ /Шинэчилсэн найруулга/"],
+      ["u-empty-canonical", "", "ХӨДӨЛМӨРИЙН ТУХАЙ"],
+      ["u-2sp", null, "ХӨДӨЛМӨРИЙН  ТУХАЙ"],
+      ["u-tab", null, "ХӨДӨЛМӨРИЙН\tТУХАЙ /Шинэчилсэн найруулга/"],
+      ["u-outer", null, "  хөдөлмөрийн тухай хууль  "],
+      ["u-nbsp", null, `ХӨДӨЛМӨРИЙН${NBSP}ТУХАЙ`],
+      ["u-civil", null, "ИРГЭНИЙ ХУУЛЬ"],
+      ["u-safety", null, "ХӨДӨЛМӨРИЙН  АЮУЛГҮЙ БАЙДАЛ, ЭРҮҮЛ АХУЙН ТУХАЙ"],
+      ["u-repeal", null, "ХӨДӨЛМӨРИЙН ТУХАЙ  ХУУЛЬ ХҮЧИНГҮЙ БОЛСОНД ТООЦОХ ТУХАЙ"],
+      ["u-implementing", null, "ХӨДӨЛМӨРИЙН ТУХАЙ ХУУЛЬ /ШИНЭЧИЛСЭН НАЙРУУЛГА/-ИЙГ ДАГАЖ МӨРДӨХ ЖУРМЫН ТУХАЙ"],
+      ["u-current-id", LABOR_LAW_LAW_ID, "ХӨДӨЛМӨРИЙН ТУХАЙ /Шинэчилсэн найруулга/"],
+      ["u-repealed-id", REPEALED_LABOR_LAW_ID, "ХӨДӨЛМӨРИЙН ТУХАЙ"],
+      ["u-other-id", "777", "ХӨДӨЛМӨРИЙН ТУХАЙ"],
+    ] as const;
+    const rows = fixtures.map(([id, lawId, title], order) =>
+      documentRow({ id, lawId, title, articles: [{ number: "1", text: DISMISSAL, order }] }),
+    );
+
+    const memory = new InMemoryKnowledgeRepository();
+    for (const row of rows) {
+      const lawId = row.lawId ?? "";
+      const stored: StoredKnowledgeDocument = {
+        id: row.id,
+        sourceId: row.sourceId,
+        sourceUrl: row.sourceUrl,
+        title: row.title,
+        kind: KnowledgeDocumentKind.HTML,
+        metadata: {
+          title: row.title,
+          language: "mn",
+          jurisdiction: "MN",
+          documentType: "LAW",
+          sourceUrl: row.sourceUrl,
+          articleCount: 1,
+          validFrom: null,
+          validTo: null,
+          sourceVersion: null,
+        },
+        articles: row.articles.map((article) => ({
+          id: article.id,
+          articleNumber: article.articleNumber,
+          title: article.title,
+          text: article.text,
+          order: article.order,
+        })),
+        chunks: [],
+        ingestedAt: row.ingestedAt,
+        provenance: {
+          archiveId: row.archiveId,
+          sha256: row.archive.sha256,
+          originalUrl: row.sourceUrl,
+          ...(lawId ? { lawId } : {}),
+        },
+      };
+      await memory.save(stored);
+    }
+    const query = {
+      text: QUESTION,
+      domain: "CIVIL" as const,
+      excludeLawIds: [LABOR_LAW_LAW_ID, REPEALED_LABOR_LAW_ID],
+      excludeLawIdlessTitles: lawIdlessExclusionTitles(LABOR_LAW_LAW_ID),
+      jurisdiction: "MN",
+      officialSourceKinds: "all" as const,
+      limit: 50,
+    };
+
+    const memoryKept = new Set((await memory.searchArticles(query)).map((hit) => hit.documentId));
+    const sqlKept = await civilSqlKept(rows);
+
+    expect([...memoryKept].sort()).toEqual([...sqlKept].sort());
+    expect([...sqlKept].sort()).toEqual(["u-civil", "u-implementing", "u-other-id", "u-repeal", "u-safety"]);
+  });
+
+  it("titleNormForStore matches the generated-column definition on every fixture title", () => {
+    for (const title of ["ХӨДӨЛМӨРИЙН  ТУХАЙ", "ХӨДӨЛМӨРИЙН\tТУХАЙ /Шинэчилсэн найруулга/", "  хөдөлмөрийн тухай хууль  ", `ХӨДӨЛМӨРИЙН${NBSP}ТУХАЙ`, "ИРГЭНИЙ ХУУЛЬ"]) {
+      expect(titleNormForStore(title)).toBe(generatedTitleNorm(title));
+    }
+    expect(titleNormForStore(`ХӨДӨЛМӨРИЙН${NBSP} \t ТУХАЙ /Шинэчилсэн найруулга/`)).toBe("хөдөлмөрийн тухай /шинэчилсэн найруулга/");
   });
 });
