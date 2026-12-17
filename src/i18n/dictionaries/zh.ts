@@ -472,6 +472,19 @@ export const zh: Dictionary = {
     showPassword: "显示密码",
     hidePassword: "隐藏密码",
   },
+  lawyerAccess: {
+    title: "律师工作区",
+    description: "您当前使用的是公民账户。TORE Lawyer 工作区仅对法律专业人士账户开放。",
+    registerTitle: "注册为法律专业人士",
+    registerBody:
+      "请先退出当前账户，然后通过登录页面的“注册为法律专业人士”链接创建新账户。公民账户使用的邮箱不能重复注册，请使用其他邮箱。",
+    adminTitle: "更改当前账户",
+    adminBody:
+      "如果您注册时选错了账户类型，请联系 support@tore.mn。管理员会审核您的请求，并在适用的情况下更改账户类型。之后仍需完成专业资格认证。",
+    noChangeNote: "打开此页面不会更改您的账户权限。",
+    backToDashboard: "返回公民控制台",
+    signOut: "退出登录",
+  },
   legal: {
     termsTitle: "服务条款",
     privacyTitle: "隐私政策",

@@ -8,6 +8,12 @@ export const TORE_STUDENT_HREF = "/student";
 
 export const LAWYER_WORKSPACE_PATH = "/lawyer/workspace";
 
+/**
+ * Explains to a signed-in citizen why the Lawyer workspace is not open to
+ * their account. Deliberately outside the protected `/lawyer` prefix.
+ */
+export const LAWYER_ACCESS_PATH = "/lawyer-access";
+
 /** Firm/Team both create or manage an Organization — same feature, two audiences. */
 export const TORE_ORGANIZATIONS_HREF = "/organizations";
 
@@ -52,8 +58,14 @@ export function getHomepageProductHref(
   if (product === "firm" || product === "team") {
     return TORE_ORGANIZATIONS_HREF;
   }
-  if (role === UserRole.LAWYER) {
+  // ADMIN may already enter the workspace (canActAsLawyer).
+  if (role === UserRole.LAWYER || role === UserRole.ADMIN) {
     return LAWYER_WORKSPACE_PATH;
+  }
+  // Not /register/lawyer: middleware bounces signed-in users off auth routes,
+  // which silently dropped citizens on their own dashboard.
+  if (role === UserRole.CLIENT) {
+    return LAWYER_ACCESS_PATH;
   }
   return "/register/lawyer";
 }

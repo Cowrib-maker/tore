@@ -304,6 +304,18 @@ export type Dictionary = {
     showPassword: string;
     hidePassword: string;
   };
+  /** /lawyer-access: shown to a signed-in citizen who opens TORE Lawyer. */
+  lawyerAccess: {
+    title: string;
+    description: string;
+    registerTitle: string;
+    registerBody: string;
+    adminTitle: string;
+    adminBody: string;
+    noChangeNote: string;
+    backToDashboard: string;
+    signOut: string;
+  };
   legal: {
     termsTitle: string;
     privacyTitle: string;

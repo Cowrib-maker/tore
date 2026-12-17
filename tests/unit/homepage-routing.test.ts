@@ -5,6 +5,7 @@ import {
   getHomepageAccountHref,
   getHomepageProductHref,
   getPublicHomepageDestination,
+  LAWYER_ACCESS_PATH,
   LAWYER_WORKSPACE_PATH,
   TORE_CHAT_HREF,
   TORE_ORGANIZATIONS_HREF,
@@ -41,8 +42,16 @@ describe("public homepage role routing", () => {
 
   it("does not send non-lawyers into the lawyer workspace", () => {
     expect(getHomepageProductHref("lawyer", null)).toBe("/register/lawyer");
+    expect(getHomepageProductHref("lawyer", undefined)).toBe("/register/lawyer");
+    expect(LAWYER_ACCESS_PATH).toBe("/lawyer-access");
     expect(getHomepageProductHref("lawyer", UserRole.CLIENT)).toBe(
-      "/register/lawyer",
+      LAWYER_ACCESS_PATH,
+    );
+  });
+
+  it("sends ADMIN, who may act as a lawyer, to the lawyer workspace", () => {
+    expect(getHomepageProductHref("lawyer", UserRole.ADMIN)).toBe(
+      LAWYER_WORKSPACE_PATH,
     );
   });
 

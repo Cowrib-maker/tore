@@ -478,6 +478,20 @@ export const ko: Dictionary = {
     showPassword: "비밀번호 표시",
     hidePassword: "비밀번호 숨기기",
   },
+  lawyerAccess: {
+    title: "변호사 워크스페이스",
+    description:
+      "현재 시민 계정으로 로그인되어 있습니다. TORE Lawyer 워크스페이스는 법률 전문가 계정만 이용할 수 있습니다.",
+    registerTitle: "법률 전문가로 등록",
+    registerBody:
+      "먼저 이 계정에서 로그아웃하세요. 그런 다음 로그인 페이지의 “법률 전문가로 등록” 링크에서 새 계정을 만드세요. 시민 계정에 사용한 이메일로는 다시 등록할 수 없으므로 다른 이메일을 사용하세요.",
+    adminTitle: "현재 계정 변경",
+    adminBody:
+      "계정 유형을 잘못 선택해 등록했다면 support@tore.mn으로 문의하세요. 관리자가 요청을 검토하고 가능한 경우 계정 유형을 변경합니다. 이후에도 전문가 인증이 필요합니다.",
+    noChangeNote: "이 페이지를 열어도 계정 권한은 변경되지 않습니다.",
+    backToDashboard: "시민 대시보드로 돌아가기",
+    signOut: "로그아웃",
+  },
   legal: {
     termsTitle: "서비스 약관",
     privacyTitle: "개인정보 처리방침",

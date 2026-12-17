@@ -539,6 +539,21 @@ export const en: Dictionary = {
     showPassword: "Show password",
     hidePassword: "Hide password",
   },
+  lawyerAccess: {
+    title: "Lawyer workspace",
+    description:
+      "You are signed in with a citizen account. The TORE Lawyer workspace is only open to legal professional accounts.",
+    registerTitle: "Register as a legal professional",
+    registerBody:
+      "Sign out of this account first. Then use the “Register as a legal professional” link on the sign-in page to create a new account. The email on your citizen account cannot be registered twice, so use a different one.",
+    adminTitle: "Change your current account",
+    adminBody:
+      "If you registered with the wrong account type, write to support@tore.mn. An administrator reviews the request and can change the account type where applicable. Professional verification is still required afterwards.",
+    noChangeNote:
+      "Opening this page does not change your account or its access.",
+    backToDashboard: "Back to citizen dashboard",
+    signOut: "Sign out",
+  },
   legal: {
     termsTitle: "Terms of Service",
     privacyTitle: "Privacy Policy",
