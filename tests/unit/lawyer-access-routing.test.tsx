@@ -3,7 +3,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { UserRole, UserStatus } from "@/domain/enums";
-import { getHomepageProductHref } from "@/domain/services/homepage-routing";
+import {
+  getHomepageAccountHref,
+  getHomepageProductHref,
+} from "@/domain/services/homepage-routing";
 import { getDictionarySync } from "@/i18n/get-dictionary-sync";
 
 /**
@@ -129,6 +132,29 @@ describe("homepage Lawyer card, through the real middleware", () => {
   });
 });
 
+describe("homepage Citizen card and header name, through the real middleware", () => {
+  it.each([
+    ["guest", null, "/legal-ai", "/login"],
+    ["CLIENT", UserRole.CLIENT, "/client/dashboard", "/client/dashboard"],
+    ["LAWYER", UserRole.LAWYER, "/#chat", "/lawyer/workspace"],
+    ["ADMIN", UserRole.ADMIN, "/#chat", "/admin/dashboard"],
+  ])("%s ends up on the intended page", async (_label, role, card, header) => {
+    expect(await follow(getHomepageProductHref("citizen", role), role)).toBe(card);
+    expect(await follow(getHomepageAccountHref(role), role)).toBe(header);
+  });
+
+  it.each([
+    ["guest", null],
+    ["CLIENT", UserRole.CLIENT],
+  ])("no card or header link leaves %s on the homepage they clicked from", (_label, role) => {
+    const products = ["citizen", "student", "lawyer", "firm", "team"] as const;
+    const hrefs = products.map((product) => getHomepageProductHref(product, role));
+    for (const href of [...hrefs, getHomepageAccountHref(role)]) {
+      expect(new URL(href, "https://tore.test").pathname, href).not.toBe("/");
+    }
+  });
+});
+
 describe("access rules are unchanged", () => {
   it.each(["/lawyer/workspace", "/lawyer/dashboard"])(
     "middleware keeps CLIENT out of %s",
@@ -141,6 +167,10 @@ describe("access rules are unchanged", () => {
     h.session = sessionFor(UserRole.CLIENT);
     expect(await redirectTarget(() => LawyerLayout({ children: null }))).toBe("/client/dashboard");
     expect(h.repositoryCalls).toEqual([]);
+  });
+
+  it("guests are still sent to /login from /client/dashboard", async () => {
+    expect(await middlewareRedirect("/client/dashboard", null)).toBe("/login");
   });
 
   it("guests are still sent to /login from /lawyer/workspace", async () => {

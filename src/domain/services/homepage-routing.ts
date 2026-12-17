@@ -1,4 +1,5 @@
 import { UserRole } from "@/domain/enums";
+import { getDashboardPath, LEGAL_AI_PATH } from "@/domain/services/rbac";
 
 /** Citizen-facing chat lives on the public homepage. */
 export const TORE_CHAT_HREF = "/#chat";
@@ -40,7 +41,7 @@ export function getHomepageAccountHref(role: HomepageVisitorRole): string {
     return "/admin/dashboard";
   }
   if (role === UserRole.CLIENT) {
-    return TORE_CHAT_HREF;
+    return getDashboardPath(role);
   }
   return "/login";
 }
@@ -50,7 +51,12 @@ export function getHomepageProductHref(
   role: HomepageVisitorRole,
 ): string {
   if (product === "citizen") {
-    return TORE_CHAT_HREF;
+    // Not /#chat for CLIENT or guests: the card sits inside #chat, so the
+    // link led nowhere.
+    if (role === UserRole.CLIENT) {
+      return getDashboardPath(role);
+    }
+    return role ? TORE_CHAT_HREF : LEGAL_AI_PATH;
   }
   if (product === "student") {
     return TORE_STUDENT_HREF;

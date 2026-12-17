@@ -13,13 +13,29 @@ import {
 } from "@/domain/services/homepage-routing";
 
 describe("public homepage role routing", () => {
-  it("keeps guests and citizens on TORE Chat", () => {
+  it("keeps guests and citizens on the public homepage", () => {
     expect(getPublicHomepageDestination(null)).toBe("/");
     expect(getPublicHomepageDestination(undefined)).toBe("/");
     expect(getPublicHomepageDestination(UserRole.CLIENT)).toBe("/");
     expect(getPublicHomepageDestination(UserRole.ADMIN)).toBe("/");
-    expect(getHomepageProductHref("citizen", UserRole.CLIENT)).toBe(TORE_CHAT_HREF);
-    expect(getHomepageAccountHref(UserRole.CLIENT)).toBe(TORE_CHAT_HREF);
+  });
+
+  it("sends CLIENT to the citizen dashboard from the card and the header name", () => {
+    expect(getHomepageProductHref("citizen", UserRole.CLIENT)).toBe("/client/dashboard");
+    expect(getHomepageAccountHref(UserRole.CLIENT)).toBe("/client/dashboard");
+  });
+
+  it("sends guests from the citizen card to Legal AI", () => {
+    expect(getHomepageProductHref("citizen", null)).toBe("/legal-ai");
+    expect(getHomepageProductHref("citizen", undefined)).toBe("/legal-ai");
+    expect(getHomepageAccountHref(null)).toBe("/login");
+  });
+
+  it("leaves the citizen card and header link unchanged for LAWYER and ADMIN", () => {
+    expect(getHomepageProductHref("citizen", UserRole.LAWYER)).toBe(TORE_CHAT_HREF);
+    expect(getHomepageProductHref("citizen", UserRole.ADMIN)).toBe(TORE_CHAT_HREF);
+    expect(getHomepageAccountHref(UserRole.LAWYER)).toBe(LAWYER_WORKSPACE_PATH);
+    expect(getHomepageAccountHref(UserRole.ADMIN)).toBe("/admin/dashboard");
   });
 
   it("maps lawyers to the workspace product destination", () => {
