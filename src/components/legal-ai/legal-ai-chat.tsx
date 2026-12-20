@@ -114,6 +114,7 @@ type LegalAiChatProps = {
   initialMessages?: Message[];
   initialAttachedDocuments?: AttachedDocument[];
   documentUploadEnabled?: boolean;
+  professionalMode?: boolean;
   dashboardHref: string | null;
   displayName?: string | null;
   signInLabel: string;
@@ -176,12 +177,21 @@ const QUICK_ACTIONS = [
   },
 ] as const;
 
+const PROFESSIONAL_ACTIONS = [
+  { id: "case-analysis", label: "Хэргийн нөхцөлд дүн шинжилгээ хийх", description: "Үйл баримт, эрх зүйн асуудал, хувилбаруудыг тодорхойлох", icon: Scale, tileClassName: "bg-[#E8F0FE] text-[#0B5CFF]", prompt: "Дараах хэргийн нөхцөлд хууль зүйн дүн шинжилгээ хийж, маргаантай үйл баримт болон шийдвэрлэх эрх зүйн асуудлыг тодорхойл." },
+  { id: "legal-research", label: "Эрх зүйн судалгаа хийх", description: "Холбогдох хууль, зүйл заалт, практикийг судлах", icon: FileText, tileClassName: "bg-[#F1EAFB] text-[#7C3AED]", prompt: "Дараах асуудлаар Монгол Улсын хүчин төгөлдөр хууль тогтоомж, холбогдох шүүхийн практикт тулгуурласан эрх зүйн судалгаа хий." },
+  { id: "evidence-review", label: "Нотлох баримт үнэлэх", description: "Хамаарал, ач холбогдол, хууль ёсны байдлыг шалгах", icon: Shield, tileClassName: "bg-[#E3F5EA] text-[#1D9A62]", prompt: "Дараах нотлох баримтуудад хамааралтай, ач холбогдолтой, хууль ёсны байдлын хүрээнд дүн шинжилгээ хийж, нотолгооны эрсдэлийг тодорхойл." },
+  { id: "opposing-case", label: "Эсрэг байр суурь боловсруулах", description: "Нөгөө талын үндэслэл, няцаалтыг урьдчилан үнэлэх", icon: Users, tileClassName: "bg-[#FDEEE0] text-[#C2660B]", prompt: "Дараах хууль зүйн байр суурийн эсрэг талын боломжит үндэслэл, няцаалт болон эрсдэлийг боловсруул." },
+  { id: "legal-draft", label: "Эрх зүйн баримт бичиг боловсруулах", description: "Дүгнэлт, хүсэлт, тайлбар, гэрээний төсөл", icon: FileText, tileClassName: "bg-[#FDEAEA] text-[#C23B3B]", prompt: "Дараах нөхцөл, баримтад тулгуурлан хууль зүйн үндэслэлтэй баримт бичгийн төсөл боловсруул." },
+] as const;
+
 export function LegalAiChat({
   initialQuestion = "",
   initialConversationId,
   initialMessages = [],
   initialAttachedDocuments = [],
   documentUploadEnabled = false,
+  professionalMode = false,
   dashboardHref,
   displayName,
   signInLabel,
@@ -930,7 +940,7 @@ export function LegalAiChat({
             </Button>
             <div className="min-w-0">
               <p className="text-[11px] font-semibold tracking-[0.16em] text-ai-gold">
-                TORE Chat
+                {professionalMode ? "TORE Legal Intelligence" : "TORE Chat"}
               </p>
               {matterContext ? (
                 <Link
@@ -978,6 +988,7 @@ export function LegalAiChat({
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
             <div className="mx-auto flex w-full max-w-[45rem] flex-1 flex-col justify-center px-4 py-8 sm:px-6">
               <EmptyWorkspace
+                professionalMode={professionalMode}
                 onQuickAction={(prompt) => {
                   setMessage(prompt);
                   setError("");
@@ -1192,8 +1203,10 @@ function SidebarLink({
 
 function EmptyWorkspace({
   onQuickAction,
+  professionalMode = false,
 }: {
   onQuickAction: (prompt: string) => void;
+  professionalMode?: boolean;
 }) {
   const tone = useLogoTone();
   return (
@@ -1206,16 +1219,17 @@ function EmptyWorkspace({
           TORE Chat
         </p>
         <h1 className="mt-2 text-[1.75rem] font-semibold leading-[1.2] tracking-[-0.03em] text-ai-text sm:text-[2rem]">
-          Танд юу тохиолдсон бэ?
+          {professionalMode ? "Хууль зүйн ямар ажил хийх вэ?" : "Танд юу тохиолдсон бэ?"}
         </h1>
         <p className="mx-auto mt-3 max-w-lg text-[15px] leading-[1.6] text-ai-text-muted">
-          Таны асуудлыг ойлгож, хуульд тулгуурлан дараагийн алхмыг тодорхойлоход
-          тусална.
+          {professionalMode
+            ? "Хэргийн нөхцөл, нотлох баримт, хууль тогтоомжид тулгуурлан мэргэжлийн дүн шинжилгээ хийхэд тусална."
+            : "Таны асуудлыг ойлгож, хуульд тулгуурлан дараагийн алхмыг тодорхойлоход тусална."}
         </p>
       </div>
 
       <div className="mt-6 grid gap-3 sm:grid-cols-2">
-        {QUICK_ACTIONS.map((action) => (
+        {(professionalMode ? PROFESSIONAL_ACTIONS : QUICK_ACTIONS).map((action) => (
           <button
             key={action.id}
             type="button"

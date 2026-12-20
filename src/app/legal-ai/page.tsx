@@ -161,6 +161,7 @@ export default async function LegalAiPage({
         session?.user?.role === UserRole.CLIENT ||
         session?.user?.role === UserRole.ADMIN
       }
+      professionalMode={session?.user?.role === UserRole.ADMIN}
       dashboardHref={dashboardHref}
       displayName={session?.user?.name?.trim() || session?.user?.email}
       signInLabel={dict.common.signIn}
