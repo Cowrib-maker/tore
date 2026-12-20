@@ -174,7 +174,13 @@ export function createStore(): LegalAiStore & {
     },
     async listOwnedCaseConversations(userId, caseFileId) {
       return [...conversations.values()]
-        .filter((row) => row.userId === userId && row.caseFileId === caseFileId)
+        // Mirrors the Prisma store: general-context case conversations only.
+        .filter(
+          (row) =>
+            row.userId === userId &&
+            row.caseFileId === caseFileId &&
+            (row.matterId ?? null) === null,
+        )
         .map((row) => ({
           id: row.id,
           title: null,
@@ -182,9 +188,14 @@ export function createStore(): LegalAiStore & {
           updatedAt: new Date("2026-01-01T00:00:00.000Z"),
         }));
     },
-    async listOwnedRecentConversations(userId, take) {
+    async listOwnedRecentConversations(userId, take, scope) {
+      // Mirrors the Prisma store's `where: { userId, matterId }` filter.
       return [...conversations.values()]
-        .filter((row) => row.userId === userId)
+        .filter(
+          (row) =>
+            row.userId === userId &&
+            (row.matterId ?? null) === scope.matterId,
+        )
         .slice(0, take)
         .map((row) => ({
           id: row.id,

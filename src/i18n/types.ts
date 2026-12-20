@@ -39,6 +39,17 @@ export type PublicHomeStudentPageCopy = {
   startQuiz: string;
   submitQuiz: string;
   retryQuiz: string;
+  progressLessonRead: string;
+  progressBest: string;
+  progressSummary: string;
+  progressNewBest: string;
+  progressLocalNote: string;
+  progressSaving: string;
+  progressSaved: string;
+  progressImported: string;
+  progressSaveFailed: string;
+  progressRetry: string;
+  progressAccountNote: string;
   yourAnswer: string;
   correctAnswer: string;
   missedHeading: string;
@@ -204,6 +215,9 @@ export type Dictionary = {
     loginDescription: string;
     sessionReplaced: string;
     sessionReplacedHint: string;
+    loginInvalidCredentials: string;
+    loginAccountInactive: string;
+    loginUnexpectedError: string;
     email: string;
     password: string;
     signingIn: string;
@@ -238,6 +252,8 @@ export type Dictionary = {
     resendSentSuccess: string;
     verifyNeedsLink: string;
     verifyRateLimited: string;
+    /** Registration form rate limit; `{seconds}` is replaced with the wait. */
+    registerRateLimited: string;
     verifyAlreadyVerified: string;
     verifyEmailNotFound: string;
     verifyEmailInvalid: string;
@@ -275,6 +291,7 @@ export type Dictionary = {
     alreadyHave: string;
     forgotTitle: string;
     forgotDescription: string;
+    forgotSuccess: string;
     sendReset: string;
     sending: string;
     backToSignIn: string;
@@ -286,6 +303,18 @@ export type Dictionary = {
     confirmPassword: string;
     showPassword: string;
     hidePassword: string;
+  };
+  /** /lawyer-access: shown to a signed-in citizen who opens TORE Lawyer. */
+  lawyerAccess: {
+    title: string;
+    description: string;
+    registerTitle: string;
+    registerBody: string;
+    adminTitle: string;
+    adminBody: string;
+    noChangeNote: string;
+    backToDashboard: string;
+    signOut: string;
   };
   legal: {
     termsTitle: string;
@@ -347,8 +376,30 @@ export type Dictionary = {
     pageBookings: string;
     pageNotifications: string;
     pageVerification: string;
+    feedbackLabel: string;
   };
   organizations: {
+    teamTitle: string;
+    teamIntro: string;
+    teamBack: string;
+    teamPendingTag: string;
+    teamYouTag: string;
+    inviteHeading: string;
+    inviteHint: string;
+    inviteEmailLabel: string;
+    inviteRoleLabel: string;
+    inviteSubmit: string;
+    inviteSending: string;
+    inviteSent: string;
+    inviteNoPermission: string;
+    removeMember: string;
+    cancelInvite: string;
+    leaveOrganization: string;
+    memberActionSaving: string;
+    invitationsTitle: string;
+    invitationsFor: string;
+    invitationAccept: string;
+    invitationDecline: string;
     title: string;
     listTitle: string;
     listEmpty: string;

@@ -16,6 +16,10 @@ export { consultationOfferingRepository } from "./prisma-consultation-offering-r
 export { availabilityRepository } from "./prisma-availability-repository";
 export { bookingRepository } from "./prisma-booking-repository";
 export {
+  messageRepository,
+  messageThreadRepository,
+} from "./prisma-message-repository";
+export {
   practiceAreaRepository,
   languageRepository,
   lawyerTaxonomyRepository,
@@ -24,6 +28,7 @@ export { emailVerificationTokenRepository } from "./prisma-email-verification-to
 export { caseFileRepository } from "./prisma-case-file-repository";
 export { matterRepository } from "./prisma-matter-repository";
 export { matterDocumentRepository } from "./prisma-matter-document-repository";
+export { matterWorkProductRepository } from "./prisma-matter-work-product-repository";
 export { caseAiAnalysisRepository } from "./prisma-case-ai-analysis-repository";
 export { caseTimelineRepository } from "./prisma-case-timeline-repository";
 export { caseDraftRepository } from "./prisma-case-draft-repository";
@@ -33,6 +38,7 @@ export { entitlementUsageRepository } from "./prisma-entitlement-usage-repositor
 export { unpaidCitizenLegalQuestionUsageRepository } from "./prisma-unpaid-citizen-legal-question-usage-repository";
 export { invoiceRepository } from "./prisma-invoice-repository";
 export { paymentTransactionRepository } from "./prisma-payment-transaction-repository";
+export { studentAttemptRepository } from "./prisma-student-attempt-repository";
 export { legalGraphRepository } from "./prisma-legal-graph-repository";
 export { adminPaymentRepository } from "./prisma-admin-payment-repository";
 export { unitOfWork } from "@/infrastructure/database/prisma-unit-of-work";

@@ -395,6 +395,9 @@ export async function respondBookingAction(
     );
     revalidatePath("/lawyer/bookings");
     revalidatePath("/client/bookings");
+    // The detail pages show the new status (and, once accepted, the consultation controls).
+    revalidatePath(`/lawyer/bookings/${parsed.data.bookingId}`);
+    revalidatePath(`/client/bookings/${parsed.data.bookingId}`);
     return { success: true };
   } catch (error) {
     return mapActionError(error);

@@ -11,7 +11,21 @@ import {
   verifyHintFromRetrieved,
 } from "@/application/ai/legal-corpus";
 import { detectExactCitation } from "@/engine/citation";
-import { resolveCanonicalLawIdentity } from "@/engine/citation/canonical-law-titles";
+import {
+  canonicalLawEntryById,
+  candidateLawPlanForQuestion,
+  CIVIL_CODE_LAW_ID,
+  LABOR_LAW_LAW_ID,
+  lawIdlessExclusionTitles,
+  REPEALED_LABOR_LAW_ID,
+  resolveCanonicalLawIdentity,
+} from "@/engine/citation/canonical-law-titles";
+import {
+  documentIsCanonicalLaw,
+  isRelatedActOf,
+  normalizeLawTitle,
+  rankAcrossLawsRoundRobin,
+} from "@/engine/citation/law-title-identity";
 import { extractConstitutionParagraph } from "@/engine/knowledge/repository/constitution-paragraph";
 import type { DetectedExactCitation } from "@/engine/citation";
 import {
@@ -69,6 +83,73 @@ function hasVerifiedProvenance(
 
 function titleMatchesHint(title: string, hint: string): boolean {
   return title.toLowerCase().includes(hint.toLowerCase().trim());
+}
+
+type OpenQuestionContext = {
+  intent: LegalTemporalQueryIntent;
+  nowIsoDate: string;
+  explicitRelations: readonly LegalTemporalExplicitRelation[];
+};
+
+type OpenQuestionGroup = {
+  /** Verified authorities of one law/domain, best first. */
+  verified: Array<{ item: LegalCorpusAuthority; score: number }>;
+  /** Some candidate had archive provenance (drives as_of_unavailable). */
+  hadProvenancedCandidate: boolean;
+};
+
+const LABOR_LAW_TITLE = canonicalLawEntryById(LABOR_LAW_LAW_ID)?.title ?? "";
+const CIVIL_CODE_TITLE = canonicalLawEntryById(CIVIL_CODE_LAW_ID)?.title ?? "";
+
+/**
+ * A CIVIL question without employment vocabulary is never answered from
+ * the Labor Law (any version) or from an act repealing / implementing /
+ * amending the Labor Law or the Civil Code.
+ */
+function isAllowedForCivilOnlyQuestion(hit: KnowledgeArticleHit): boolean {
+  const lawId = hit.lawId?.trim() ?? "";
+  if (lawId === LABOR_LAW_LAW_ID || lawId === REPEALED_LABOR_LAW_ID) {
+    return false;
+  }
+  if (normalizeLawTitle(hit.documentTitle) === normalizeLawTitle(LABOR_LAW_TITLE)) {
+    return false;
+  }
+  return (
+    !isRelatedActOf(hit.documentTitle, LABOR_LAW_TITLE) &&
+    !isRelatedActOf(hit.documentTitle, CIVIL_CODE_TITLE)
+  );
+}
+
+/**
+ * Whether an exact-citation candidate may answer the cited law:
+ * - strict canonical law: documentIsCanonicalLaw (lawId AND title, never a
+ *   satellite act, never a row without lawId). This also re-checks every
+ *   row the unscoped fallback search returns, so the fallback can never
+ *   switch to a different law.
+ * - non-strict canonical law (Criminal Code): previous lawId / title-hint
+ *   rule, plus the related-act guard.
+ * - no canonical law: title hint, plus the related-act guard (a citation
+ *   of "Эрүүл мэндийн тухай хууль" never resolves to its repealing or
+ *   amending act). When the hint itself names a satellite act, that act is
+ *   what was asked for and isRelatedActOf does not reject it.
+ */
+function exactCitationCandidateAllowed(
+  hit: KnowledgeArticleHit,
+  citation: DetectedExactCitation,
+  identity: ReturnType<typeof resolveCanonicalLawIdentity>,
+): boolean {
+  const entry = identity.entry;
+  if (entry?.strictIdentity) {
+    return documentIsCanonicalLaw({ lawId: hit.lawId, title: hit.documentTitle }, entry).ok;
+  }
+  const relatedTo = entry?.title ?? citation.titleHint;
+  if (isRelatedActOf(hit.documentTitle, relatedTo)) {
+    return false;
+  }
+  return (
+    titleMatchesHint(hit.documentTitle, citation.titleHint) ||
+    identity.preferredLawIds.includes(hit.lawId ?? "")
+  );
 }
 
 function wantedArticleNumbers(citation: DetectedExactCitation): string[] {
@@ -217,27 +298,139 @@ export class KnowledgeLegalCorpusRetriever implements LegalCorpusRetriever {
       .join(" ");
     const questionText = (input.question || input.query || "").trim();
     const domain = inferLegalDomainFromText(questionText);
+    // Same law plan as the official-web tier (candidateLawPlanForQuestion):
+    // employment-only → Labor Law (by lawId), CIVIL without employment
+    // vocabulary → never the Labor Law, both → each law ranked separately.
+    const plan = candidateLawPlanForQuestion(domain, questionText);
 
-    const intent = parseLegalTemporalQueryIntent(temporalText);
-    const nowIsoDate = isoDateFromClock(
-      this.options.now?.() ?? new Date(),
+    const ctx: OpenQuestionContext = {
+      intent: parseLegalTemporalQueryIntent(temporalText),
+      nowIsoDate: isoDateFromClock(this.options.now?.() ?? new Date()),
+      explicitRelations: input.explicitRelations ?? [],
+    };
+
+    const groups: OpenQuestionGroup[] = [];
+    if (plan.topic === "labor" || plan.topic === "mixed") {
+      groups.push(await this.collectLaborLawGroup(questionText, ctx));
+    }
+    if (plan.topic === "civil" || plan.topic === "mixed") {
+      groups.push(
+        await this.collectOpenQuestionGroup(
+          // Labor Law rows are dropped in the store query — by lawId, and
+          // lawId-less rows by exact Labor Law title — so they can never
+          // fill the candidate window; isAllowedForCivilOnlyQuestion still
+          // catches other title forms and the Labor Law's satellite acts.
+          {
+            text: questionText,
+            domain: "CIVIL",
+            excludeLawIds: [LABOR_LAW_LAW_ID, REPEALED_LABOR_LAW_ID],
+            excludeLawIdlessTitles: lawIdlessExclusionTitles(LABOR_LAW_LAW_ID),
+          },
+          MIN_OPEN_QUESTION_CITATION_SCORE,
+          isAllowedForCivilOnlyQuestion,
+          ctx,
+        ),
+      );
+    }
+    if (plan.topic === "other") {
+      // Prefer no citations over unrelated Article-1 noise from weak OR search.
+      const minScore = domain
+        ? MIN_OPEN_QUESTION_CITATION_SCORE
+        : Math.max(MIN_OPEN_QUESTION_CITATION_SCORE, 0.8);
+      groups.push(
+        await this.collectOpenQuestionGroup(
+          { text: questionText, domain },
+          minScore,
+          () => true,
+          ctx,
+        ),
+      );
+    }
+
+    const authorities =
+      plan.mode === "round_robin"
+        ? rankAcrossLawsRoundRobin(
+            groups.map((group) => group.verified),
+            MAX_OPEN_QUESTION_AUTHORITIES,
+          )
+        : (groups[0]?.verified ?? [])
+            .slice(0, MAX_OPEN_QUESTION_AUTHORITIES)
+            .map((entry) => entry.item);
+
+    if (authorities.length === 0) {
+      const requiresProof =
+        ctx.intent.kind === "HISTORICAL" || ctx.intent.kind === "CURRENT";
+      if (requiresProof && groups.some((group) => group.hadProvenancedCandidate)) {
+        return asOfUnavailable();
+      }
+      return unavailableNotFound();
+    }
+
+    return {
+      kind: "retrieved",
+      status: "ok",
+      authorities,
+      retrievedAt: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * Labor Law articles for an open question, scoped by lawId (not by a
+   * title ILIKE, which also matches the Labor Safety, Minimum Wage and
+   * repealing acts) and re-checked with documentIsCanonicalLaw. Searched
+   * with domain CIVIL as well, so Labor Law articles get the same +0.12
+   * domain bonus the Civil Code group gets ("хөдөлмөр" is a CIVIL title
+   * hint): without it, title-only matches fell under the citation floor and
+   * a mixed answer's score-ranked slots always favoured the Civil Code.
+   */
+  private collectLaborLawGroup(
+    questionText: string,
+    ctx: OpenQuestionContext,
+  ): Promise<OpenQuestionGroup> {
+    const laborLaw = canonicalLawEntryById(LABOR_LAW_LAW_ID);
+    return this.collectOpenQuestionGroup(
+      { text: questionText, domain: "CIVIL", lawId: LABOR_LAW_LAW_ID },
+      MIN_OPEN_QUESTION_CITATION_SCORE,
+      (hit) =>
+        Boolean(laborLaw) &&
+        documentIsCanonicalLaw(
+          { lawId: hit.lawId, title: hit.documentTitle },
+          laborLaw!,
+        ).ok,
+      ctx,
     );
+  }
 
-    // Prefer no citations over unrelated Article-1 noise from weak OR search.
-    const minScore = domain
-      ? MIN_OPEN_QUESTION_CITATION_SCORE
-      : Math.max(MIN_OPEN_QUESTION_CITATION_SCORE, 0.8);
-
+  /**
+   * One law's (or one domain's) open-question candidates, verified the same
+   * way as before: score floor, provenance, temporal proof. `accept` drops
+   * hits that belong to the wrong law before verification.
+   */
+  private async collectOpenQuestionGroup(
+    scope: {
+      text: string;
+      domain?: string | null;
+      lawId?: string;
+      excludeLawIds?: readonly string[];
+      excludeLawIdlessTitles?: readonly string[];
+    },
+    minScore: number,
+    accept: (hit: KnowledgeArticleHit) => boolean,
+    ctx: OpenQuestionContext,
+  ): Promise<OpenQuestionGroup> {
     const hits = await this.knowledge.searchArticles({
-      text: questionText,
-      domain,
+      text: scope.text,
+      ...(scope.domain ? { domain: scope.domain } : {}),
+      ...(scope.lawId ? { lawId: scope.lawId } : {}),
+      ...(scope.excludeLawIds ? { excludeLawIds: scope.excludeLawIds } : {}),
+      ...(scope.excludeLawIdlessTitles ? { excludeLawIdlessTitles: scope.excludeLawIdlessTitles } : {}),
       jurisdiction: "MN",
       officialSourceKinds: "all",
       limit: 12,
     });
 
     const uniqueHits = uniqueByArticleId(hits).filter(
-      (hit) => hit.score >= minScore,
+      (hit) => hit.score >= minScore && accept(hit),
     );
 
     const documents = await Promise.all(
@@ -251,32 +444,20 @@ export class KnowledgeLegalCorpusRetriever implements LegalCorpusRetriever {
         .map((document) => [document.id, document] as const),
     );
 
-    const verified: LegalCorpusAuthority[] = [];
-
+    const verified: OpenQuestionGroup["verified"] = [];
     for (const hit of uniqueHits) {
       if (verified.length >= MAX_OPEN_QUESTION_AUTHORITIES) {
         break;
       }
-
       const document = documentById.get(hit.documentId);
-
       if (!document || !hasVerifiedProvenance(document)) {
         continue;
       }
-
-      if (
-        !versionIsProven(
-          document,
-          intent,
-          nowIsoDate,
-          input.explicitRelations ?? [],
-        )
-      ) {
+      if (!versionIsProven(document, ctx.intent, ctx.nowIsoDate, ctx.explicitRelations)) {
         continue;
       }
-
-      verified.push(
-        toLocalAuthority(
+      verified.push({
+        item: toLocalAuthority(
           hit,
           document,
           {
@@ -286,33 +467,15 @@ export class KnowledgeLegalCorpusRetriever implements LegalCorpusRetriever {
             titleHint: hit.documentTitle,
           } as DetectedExactCitation,
         ),
-      );
-    }
-
-    if (verified.length === 0) {
-      const requiresProof =
-        intent.kind === "HISTORICAL" || intent.kind === "CURRENT";
-
-      // Reuses documentById (already hydrated above) instead of re-fetching
-      // the same documents a second time.
-      if (
-        requiresProof &&
-        uniqueHits.length > 0 &&
-        uniqueHits.some((hit) =>
-          hasVerifiedProvenance(documentById.get(hit.documentId) ?? null),
-        )
-      ) {
-        return asOfUnavailable();
-      }
-
-      return unavailableNotFound();
+        score: hit.score,
+      });
     }
 
     return {
-      kind: "retrieved",
-      status: "ok",
-      authorities: verified,
-      retrievedAt: new Date().toISOString(),
+      verified,
+      hadProvenancedCandidate: uniqueHits.some((hit) =>
+        hasVerifiedProvenance(documentById.get(hit.documentId) ?? null),
+      ),
     };
   }
   async verifyCitation(
@@ -453,11 +616,13 @@ export class KnowledgeLegalCorpusRetriever implements LegalCorpusRetriever {
       }
     }
 
+    // Every candidate — scoped or from the unscoped fallback — is re-checked
+    // against the cited law's identity; nothing left means not_found, never
+    // an article of a different law.
     const exact = uniqueByArticleId(collected).filter(
       (hit) =>
         hit.matchKind === KnowledgeMatchKind.ARTICLE_NUMBER &&
-        (titleMatchesHint(hit.documentTitle, citation.titleHint) ||
-          identity.preferredLawIds.includes(hit.lawId ?? "")),
+        exactCitationCandidateAllowed(hit, citation, identity),
     );
     const preferred = preferDottedHits(exact, citation);
 

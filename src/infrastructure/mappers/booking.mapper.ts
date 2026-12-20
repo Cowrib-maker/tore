@@ -12,6 +12,8 @@ type BookingRecord = {
   issueSummary: string;
   scheduledStartAt: Date;
   scheduledEndAt: Date;
+  meetingUrl: string | null;
+  meetingInstructions: string | null;
   acceptedAt: Date | null;
   declinedAt: Date | null;
   declineReason: string | null;
@@ -35,6 +37,8 @@ export function mapBooking(record: BookingRecord): Booking {
     issueSummary: record.issueSummary,
     scheduledStartAt: record.scheduledStartAt,
     scheduledEndAt: record.scheduledEndAt,
+    meetingUrl: record.meetingUrl,
+    meetingInstructions: record.meetingInstructions,
     acceptedAt: record.acceptedAt,
     declinedAt: record.declinedAt,
     declineReason: record.declineReason,
@@ -58,6 +62,8 @@ export const bookingSelect = {
   issueSummary: true,
   scheduledStartAt: true,
   scheduledEndAt: true,
+  meetingUrl: true,
+  meetingInstructions: true,
   acceptedAt: true,
   declinedAt: true,
   declineReason: true,

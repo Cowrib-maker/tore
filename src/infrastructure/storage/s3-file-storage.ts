@@ -21,6 +21,16 @@ import {
   sanitizeFileName,
 } from "@/infrastructure/storage/object-key";
 
+const CONDITIONAL_CONFLICT_ATTEMPTS = 3;
+
+function httpStatusOf(error: unknown): number | undefined {
+  const e = error as { name?: string; $metadata?: { httpStatusCode?: number } } | null;
+  if (e?.$metadata?.httpStatusCode) return e.$metadata.httpStatusCode;
+  if (e?.name === "PreconditionFailed") return 412;
+  if (e?.name === "ConditionalRequestConflict") return 409;
+  return undefined;
+}
+
 export type S3FileStorageOptions = {
   bucket: string;
   region: string;
@@ -55,21 +65,30 @@ export class S3FileStorage implements FileStorage {
   }
 
   async upload(input: UploadFileInput): Promise<StoredObject> {
-    const key = buildObjectKey(input.purpose, input.ownerId, input.fileName);
-    await this.client.send(
-      new PutObjectCommand({
-        Bucket: this.bucket,
-        Key: key,
-        Body: input.body,
-        ContentType: input.contentType,
-        // Encrypt at rest explicitly rather than relying on the bucket's
-        // default encryption setting, which can drift or be misconfigured.
-        ServerSideEncryption: "AES256",
-        Metadata: {
-          originalfilename: sanitizeFileName(input.fileName),
-        },
-      }),
-    );
+    const key = buildObjectKey(input.purpose, input.ownerId, input.fileName, input.objectId);
+    const command = new PutObjectCommand({
+      Bucket: this.bucket,
+      Key: key,
+      Body: input.body,
+      ContentType: input.contentType,
+      // Encrypt at rest explicitly rather than relying on the bucket's
+      // default encryption setting, which can drift or be misconfigured.
+      ServerSideEncryption: "AES256",
+      Metadata: {
+        originalfilename: sanitizeFileName(input.fileName),
+      },
+      // Deterministic key -> create-only (see UploadFileInput.objectId).
+      // PutObject `If-None-Match: *` (S3 conditional writes; also R2) is
+      // evaluated atomically by the service: an existing object answers
+      // 412 PreconditionFailed and is left untouched. Random keys: a plain
+      // PutObject, exactly as before.
+      ...(input.objectId ? { IfNoneMatch: "*" } : {}),
+    });
+    if (input.objectId) {
+      await this.putCreateOnly(command);
+    } else {
+      await this.client.send(command);
+    }
 
     return {
       key,
@@ -77,6 +96,26 @@ export class S3FileStorage implements FileStorage {
       sizeBytes: input.body.byteLength,
       originalFileName: sanitizeFileName(input.fileName),
     };
+  }
+
+  /**
+   * 412 -> the object already exists: success, nothing rewritten.
+   * 409 ConditionalRequestConflict (a concurrent write to the same key was
+   * in flight) -> the SDK contract says to retry; bounded, after which the
+   * error propagates and the client's own idempotent retry takes over.
+   */
+  private async putCreateOnly(command: PutObjectCommand): Promise<void> {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        await this.client.send(command);
+        return;
+      } catch (error) {
+        const status = httpStatusOf(error);
+        if (status === 412) return;
+        if (status === 409 && attempt < CONDITIONAL_CONFLICT_ATTEMPTS) continue;
+        throw error;
+      }
+    }
   }
 
   async delete(key: string): Promise<void> {

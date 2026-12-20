@@ -7,6 +7,7 @@ import {
   type ActionState,
 } from "@/application/common/action-state";
 import { getClientIp } from "@/application/common/client-ip";
+import { ensureDeviceCookieAfterLogin } from "@/application/common/lawyer-session-http";
 import { mapActionError } from "@/application/common/map-action-error";
 import { mapEmailVerificationActionError } from "@/application/common/map-email-verification-error";
 import { parseWithSchema } from "@/application/common/parse-form";
@@ -191,7 +192,7 @@ export async function loginAction(
     );
   }
 
-  let session;
+  let signedIn;
   try {
     const result = await signIn("credentials", {
       email: parsed.data.email,
@@ -203,19 +204,20 @@ export async function loginAction(
       return { error: "Invalid email or password" };
     }
 
-    session = await auth();
+    // Who just signed in comes from the account record, not `auth()`: the
+    // session cookie signIn() set is on the outgoing response, so `auth()`
+    // in this same request sees no session — every role was sent to "/".
+    signedIn = await userRepository.findByEmail(parsed.data.email);
   } catch (error) {
     return mapActionError(error);
   }
 
-  if (session?.user?.status && session.user.status !== UserStatus.ACTIVE) {
+  if (signedIn?.status && signedIn.status !== UserStatus.ACTIVE) {
     await signOut({ redirect: false });
     return { error: "Your account is not active" };
   }
 
-  const loginGate = resolvePostCredentialLogin(
-    account ?? (await userRepository.findByEmail(parsed.data.email)),
-  );
+  const loginGate = resolvePostCredentialLogin(signedIn);
   if (loginGate !== "ok") {
     await signOut({ redirect: false });
     if (loginGate === "unverified") {
@@ -230,7 +232,16 @@ export async function loginAction(
     return { error: "Invalid email or password" };
   }
 
-  const role = session?.user?.role as UserRole | undefined;
+  const role = signedIn?.role as UserRole | undefined;
+
+  if (role === UserRole.LAWYER && signedIn) {
+    try {
+      await ensureDeviceCookieAfterLogin(signedIn.id);
+    } catch (error) {
+      // Never block a valid sign-in on this housekeeping step.
+      console.error("[auth:login] device cookie check failed", error);
+    }
+  }
 
   if (role && role in UserRole) {
     redirect(getPostAuthRedirect(role, formData.get("callbackUrl")));

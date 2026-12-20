@@ -83,6 +83,7 @@ describe("researchMatterForActor", () => {
     );
 
     expect(result.conversationId).toBe("conv-1");
+    expect(result.messageId).toBe("msg-1");
     expect(result.content).toBe("Судалгааны дүгнэлт...");
     expect(createTurn).toHaveBeenCalledTimes(1);
     const callArg = createTurn.mock.calls[0]![0];

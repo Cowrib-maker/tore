@@ -5,6 +5,7 @@ import { getSessionUser } from "@/application/common/session";
 import { getClientProfileForSession } from "@/application/actions/profile-session.queries";
 import { DashboardPageHeading } from "@/components/layout/dashboard-shell";
 import { ProfileMissingState } from "@/components/profiles/profile-missing-state";
+import { CancelBookingForm } from "@/components/marketplace/cancel-booking-form";
 import { ConsultationPaymentCard } from "@/components/marketplace/consultation-payment-card";
 import { ReviewForm } from "@/components/marketplace/review-form";
 import { Badge } from "@/components/ui/badge";
@@ -164,22 +165,44 @@ export default async function ClientBookingsPage() {
                   <p className="whitespace-pre-wrap text-sm text-muted-foreground">
                     {booking.issueSummary}
                   </p>
-                  {booking.declineReason && (
+                  {booking.declineReason ? (
                     <p className="text-sm text-destructive">
                       {b.declined} {booking.declineReason}
                     </p>
-                  )}
+                  ) : booking.cancellationReason ? (
+                    <p className="text-sm text-destructive">
+                      {b.cancelled} {booking.cancellationReason}
+                    </p>
+                  ) : null}
+                  {booking.status !== BookingStatus.PENDING_PAYMENT &&
+                  booking.status !== BookingStatus.DRAFT ? (
+                    <Link
+                      href={`/client/bookings/${booking.id}`}
+                      className={cn(buttonVariants({ size: "sm", variant: "outline" }))}
+                    >
+                      {m.bookingMessages.open}
+                    </Link>
+                  ) : null}
                   {booking.status === BookingStatus.PENDING_PAYMENT
                     ? (() => {
                         const invoice = invoiceByBookingId.get(booking.id);
-                        return invoice ? (
-                          <ConsultationPaymentCard
-                            invoiceId={invoice.id}
-                            amountMnt={invoice.amountMnt}
-                            qrImage={invoice.qrImage}
-                            shortUrl={invoice.shortUrl}
-                          />
-                        ) : null;
+                        return (
+                          <>
+                            {invoice ? (
+                              <ConsultationPaymentCard
+                                invoiceId={invoice.id}
+                                amountMnt={invoice.amountMnt}
+                                qrImage={invoice.qrImage}
+                                shortUrl={invoice.shortUrl}
+                              />
+                            ) : null}
+                            <CancelBookingForm
+                              bookingId={booking.id}
+                              copy={m.bookingMessages}
+                              saving={m.common.saving}
+                            />
+                          </>
+                        );
                       })()
                     : null}
                   {booking.status === BookingStatus.COMPLETED ? (

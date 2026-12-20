@@ -55,10 +55,12 @@ import {
   type LegalAiSafeCitation,
 } from "@/application/ai/legal-ai-citation";
 import { LegalAiCitationList } from "@/components/legal-ai/legal-ai-citation-list";
+import { SaveToMatterButton } from "@/components/matters/save-to-matter-button";
 import { LEGAL_AI_CHAT_RETRY_MESSAGE } from "@/components/legal-ai/legal-ai-chat-errors";
-import { readUploadResponse, UPLOAD_GENERIC_ERROR } from "@/lib/read-upload-response";
+import { fetchWithUploadTimeout, readUploadResponse, UPLOAD_GENERIC_ERROR } from "@/lib/read-upload-response";
 import {
   useDocumentUploadQueue,
+  type UploadAttempt,
   type UploadOutcome,
 } from "@/components/legal-ai/use-document-upload-queue";
 
@@ -89,6 +91,9 @@ import {
 import { cn } from "@/lib/utils";
 
 type Message = {
+  /** Persisted AIMessage id, known once the turn's final frame arrives (or
+   * for reopened history). Used only for Matter "Хэрэгт хадгалах". */
+  id?: string;
   role: "USER" | "ASSISTANT";
   content: string;
   citations?: LegalAiSafeCitation[];
@@ -268,9 +273,15 @@ export function LegalAiChat({
   // Best-effort: silently empty for a guest (401) or on any network error —
   // "no history to show" is always a safe, honest fallback, never an error
   // banner for a feature that's purely a convenience.
+  const historyMatterId = matterContext?.id;
   useEffect(() => {
     let cancelled = false;
-    void fetch("/api/ai/conversations", { credentials: "include" })
+    // Server-scoped by context: a Matter chat lists only that Matter's
+    // conversations; the general chat lists only general ones.
+    const historyUrl = historyMatterId
+      ? `/api/ai/conversations?matterId=${encodeURIComponent(historyMatterId)}`
+      : "/api/ai/conversations";
+    void fetch(historyUrl, { credentials: "include" })
       .then(async (response) => {
         if (!response.ok) return null;
         return (await response.json()) as {
@@ -289,7 +300,7 @@ export function LegalAiChat({
     // Re-fetched only on mount and when the active conversation changes
     // (a new conversation was just created, or a different one was opened)
     // — not on every message, which would be wasteful.
-  }, [conversationId]);
+  }, [conversationId, historyMatterId]);
 
   const scrollTranscriptToBottom = useCallback((behavior: ScrollBehavior = "smooth") => {
     const el = transcriptRef.current;
@@ -383,7 +394,11 @@ export function LegalAiChat({
   }
 
   /** One upload, run by the shared serial queue (see useDocumentUploadQueue). */
-  async function performUpload(file: File, signal: AbortSignal): Promise<UploadOutcome> {
+  async function performUpload(
+    file: File,
+    signal: AbortSignal,
+    attempt: UploadAttempt,
+  ): Promise<UploadOutcome> {
     if (!documentUploadEnabled) {
       return { status: "error", message: "Файл хавсаргахын тулд нэвтэрнэ үү." };
     }
@@ -398,9 +413,18 @@ export function LegalAiChat({
     if (conversationIdRef.current) {
       formData.append("conversationId", conversationIdRef.current);
     }
+    if (matterContext) {
+      // Always sent in a Matter chat: a new conversation is linked to this
+      // Matter, and an existing one must already be bound to it — both
+      // enforced server-side (/api/ai/documents).
+      formData.append("matterId", matterContext.id);
+    }
 
-    const response = await fetch("/api/ai/documents", {
+    const response = await fetchWithUploadTimeout("/api/ai/documents", {
       method: "POST",
+      // Same key on every retry of this file: the server returns the first
+      // upload's document instead of attaching a duplicate.
+      headers: { "Idempotency-Key": attempt.idempotencyKey },
       body: formData,
       signal,
     });
@@ -446,7 +470,8 @@ export function LegalAiChat({
     // wait for the ref-syncing effect to run.
     conversationIdRef.current = data.conversationId;
     setConversationId(data.conversationId);
-    setAttachedDocuments((current) => [
+    // A replayed retry returns the already-attached document: never list it twice.
+    setAttachedDocuments((current) => current.some((document) => document.id === data.id) ? current : [
       ...current,
       {
         id: data.id!,
@@ -570,12 +595,10 @@ export function LegalAiChat({
         body: JSON.stringify({
           message: text,
           conversationId: conversationIdRef.current,
-          // Only meaningful for a brand-new conversation -- the server
-          // ignores this once conversationId is set, since an existing
-          // conversation's Matter link was already persisted at creation.
-          ...(matterContext && !conversationIdRef.current
-            ? { matterId: matterContext.id }
-            : {}),
+          // Always sent in a Matter chat: links a new conversation to this
+          // Matter, and makes the server reject an existing conversation
+          // that is not bound to exactly this Matter (/api/ai/chat).
+          ...(matterContext ? { matterId: matterContext.id } : {}),
         }),
         signal: controller.signal,
       });
@@ -627,6 +650,7 @@ export function LegalAiChat({
           setConversationId(payload.conversationId);
           conversationIdRef.current = payload.conversationId;
           finalizeStreamingMessage({
+            id: typeof payload.message?.id === "string" ? payload.message.id : undefined,
             role: "ASSISTANT",
             content: payload.message?.content ?? "",
             citations: parseSafeCitationsFromUnknown(payload.message?.citations),
@@ -723,6 +747,11 @@ export function LegalAiChat({
       onNavigate={() => setMobileNavOpen(false)}
       conversations={recentConversations}
       activeConversationId={conversationId}
+      conversationHrefBase={
+        matterContext
+          ? `/matters/${encodeURIComponent(matterContext.id)}/ai`
+          : LEGAL_AI_PATH
+      }
     />
   );
 
@@ -987,7 +1016,11 @@ export function LegalAiChat({
               >
                 <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-8 sm:px-6">
                   {messages.map((item, index) => (
-                    <MessageBubble key={`${item.role}-${index}`} message={item} />
+                    <MessageBubble
+                      key={`${item.role}-${index}`}
+                      message={item}
+                      matterId={matterContext?.id}
+                    />
                   ))}
                   {loading && messages[messages.length - 1]?.role !== "ASSISTANT" ? (
                     <div className="flex items-start gap-3">
@@ -1046,11 +1079,15 @@ function LegalAiSidebar({
   onNavigate,
   conversations,
   activeConversationId,
+  conversationHrefBase,
 }: {
   onNewConversation: () => void;
   onNavigate: () => void;
   conversations: { id: string; title: string | null; updatedAt: string }[];
   activeConversationId?: string;
+  /** Page that reopens a listed conversation in the SAME context it was
+   * listed in: the Matter AI page for a Matter's history, else /legal-ai. */
+  conversationHrefBase: string;
 }) {
   return (
     <div className="flex h-full w-full flex-col bg-[#0B1F3A] text-[#F7FAF8]">
@@ -1096,7 +1133,7 @@ function LegalAiSidebar({
               {conversations.map((conversation) => (
                 <Link
                   key={conversation.id}
-                  href={`${LEGAL_AI_PATH}?conversationId=${conversation.id}`}
+                  href={`${conversationHrefBase}?conversationId=${encodeURIComponent(conversation.id)}`}
                   onClick={onNavigate}
                   className={cn(
                     "block truncate rounded-lg px-2.5 py-1.5 text-[13px] text-white/70 transition hover:bg-white/8 hover:text-white",
@@ -1206,7 +1243,14 @@ function EmptyWorkspace({
   );
 }
 
-function MessageBubble({ message }: { message: Message }) {
+function MessageBubble({
+  message,
+  matterId,
+}: {
+  message: Message;
+  /** Set only inside a Matter-context chat: enables "Хэрэгт хадгалах". */
+  matterId?: string;
+}) {
   if (message.role === "USER") {
     return (
       <div className="flex justify-end">
@@ -1226,6 +1270,11 @@ function MessageBubble({ message }: { message: Message }) {
         </p>
         {message.content}
         <LegalAiCitationList citations={message.citations} />
+        {matterId && message.id ? (
+          <div className="mt-3 border-t border-ai-border pt-3 whitespace-normal">
+            <SaveToMatterButton matterId={matterId} messageId={message.id} kind="AI_ANSWER" />
+          </div>
+        ) : null}
       </div>
     </div>
   );

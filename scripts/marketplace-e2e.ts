@@ -1,7 +1,9 @@
 /**
  * Critical-path browser E2E for TORE.MN against a LOCAL dev server + LOCAL Postgres.
- *   DATABASE_URL=postgresql://…@127.0.0.1/… next dev -p 3100   (EMAIL_PROVIDER=console, log → $DEV_LOG)
- *   DEV_LOG=/tmp/dev.log BASE=http://localhost:3100 npx tsx scripts/marketplace-e2e.ts
+ *   DATABASE_URL=postgresql://…@127.0.0.1/tore_e2e_test… next dev -p 3100   (EMAIL_PROVIDER=console, log → $DEV_LOG)
+ *   DEV_LOG=/tmp/dev.log BASE=http://localhost:3100 TORE_E2E_DATABASE_IS_DISPOSABLE=… npx tsx scripts/marketplace-e2e.ts
+ * Refuses to start unless BASE is explicit and local and DATABASE_URL is local,
+ * tore_e2e_test-named and confirmed disposable (scripts/lib/e2e-standalone-script-safety.ts).
  *
  * Exercises: client register → e-mail OTP verify → login → search → profile →
  * book (free offering) → booking row; paid offering without QPay → honest
@@ -13,8 +15,11 @@ import fs from "node:fs";
 import { chromium } from "playwright";
 
 import { prisma } from "../src/infrastructure/database/prisma";
+import { assertStandaloneE2eScriptIsSafe } from "./lib/e2e-standalone-script-safety";
 
-const BASE = process.env.BASE ?? "http://localhost:3100";
+// Fail closed before any query or browser launch: BASE must be explicit and
+// local, DATABASE_URL local + tore_e2e_test-named + confirmed disposable.
+const BASE = assertStandaloneE2eScriptIsSafe("scripts/marketplace-e2e.ts");
 const LOG = process.env.DEV_LOG ?? "/tmp/dev.log";
 const tag = Date.now().toString(36);
 const results: { step: string; ok: boolean; detail?: string }[] = [];

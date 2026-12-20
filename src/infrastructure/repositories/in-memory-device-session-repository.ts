@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type {
   CreateDeviceSessionInput,
   DeviceSession,
+  RecordDeviceRequestInput,
   TouchDeviceSessionInput,
 } from "@/domain/entities/subscription";
 import { DeviceSessionStatus } from "@/domain/enums";
@@ -14,6 +15,8 @@ function clone<T>(value: T): T {
 
 export class InMemoryDeviceSessionRepository implements DeviceSessionRepository {
   private readonly rows = new Map<string, DeviceSession>();
+  /** Per-user promise chain: the in-memory stand-in for the advisory lock. */
+  private readonly creationLocks = new Map<string, Promise<unknown>>();
 
   clear(): void {
     this.rows.clear();
@@ -44,6 +47,29 @@ export class InMemoryDeviceSessionRepository implements DeviceSessionRepository 
   async findById(id: string): Promise<DeviceSession | null> {
     const record = this.rows.get(id);
     return record ? clone(record) : null;
+  }
+
+  async withCreationLock<T>(
+    userId: string,
+    fn: (repository: DeviceSessionRepository) => Promise<T>,
+  ): Promise<T> {
+    const previous = this.creationLocks.get(userId) ?? Promise.resolve();
+    const result = previous.then(
+      () => fn(this),
+      () => fn(this),
+    );
+    const settled = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.creationLocks.set(userId, settled);
+    try {
+      return await result;
+    } finally {
+      if (this.creationLocks.get(userId) === settled) {
+        this.creationLocks.delete(userId);
+      }
+    }
   }
 
   async listByUserId(userId: string): Promise<DeviceSession[]> {
@@ -78,6 +104,36 @@ export class InMemoryDeviceSessionRepository implements DeviceSessionRepository 
           : current.subscriptionId,
       requestCountWindowStart: input.requestCountWindowStart,
       requestCountInWindow: input.requestCountInWindow,
+    };
+    this.rows.set(id, next);
+    return clone(next);
+  }
+
+  async recordRequest(
+    id: string,
+    input: RecordDeviceRequestInput,
+  ): Promise<DeviceSession> {
+    // Synchronous read-modify-write: atomic within one JS turn.
+    const current = this.rows.get(id);
+    if (!current) throw new Error("Device session not found");
+    const windowOpen =
+      current.requestCountWindowStart !== null &&
+      current.requestCountWindowStart.getTime() >
+        input.lastSeenAt.getTime() - input.velocityWindowSeconds * 1000;
+    const next: DeviceSession = {
+      ...current,
+      lastSeenAt: input.lastSeenAt,
+      userAgent:
+        input.userAgent !== undefined ? input.userAgent : current.userAgent,
+      ipHash: input.ipHash !== undefined ? input.ipHash : current.ipHash,
+      subscriptionId:
+        input.subscriptionId !== undefined
+          ? input.subscriptionId
+          : current.subscriptionId,
+      requestCountWindowStart: windowOpen
+        ? current.requestCountWindowStart
+        : input.lastSeenAt,
+      requestCountInWindow: windowOpen ? current.requestCountInWindow + 1 : 1,
     };
     this.rows.set(id, next);
     return clone(next);

@@ -16,24 +16,34 @@ export class PrismaEntitlementUsageRepository
   constructor(private readonly db: PrismaDbClient = getPrismaClient()) {}
 
   async getOrCreate(input: CreateEntitlementUsageInput): Promise<EntitlementUsage> {
-    const record = await this.db.entitlementUsage.upsert({
-      where: {
-        userId_periodStart: {
+    // Not `upsert`: with a compound unique key Prisma runs it as
+    // SELECT-then-INSERT, so two first-of-the-month requests (the workspace
+    // loads several entitlement reads at once) both INSERT and one fails with
+    // P2002 on (user_id, period_start). INSERT … ON CONFLICT DO NOTHING is a
+    // single atomic statement: every concurrent caller then reads the one row.
+    // Any other database error still propagates unchanged.
+    await this.db.entitlementUsage.createMany({
+      data: [
+        {
           userId: input.userId,
+          subscriptionId: input.subscriptionId ?? null,
           periodStart: input.periodStart,
         },
-      },
-      update: {
-        ...(input.subscriptionId
-          ? { subscriptionId: input.subscriptionId }
-          : {}),
-      },
-      create: {
+      ],
+      skipDuplicates: true,
+    });
+    const where = {
+      userId_periodStart: {
         userId: input.userId,
-        subscriptionId: input.subscriptionId ?? null,
         periodStart: input.periodStart,
       },
-    });
+    };
+    const record = input.subscriptionId
+      ? await this.db.entitlementUsage.update({
+          where,
+          data: { subscriptionId: input.subscriptionId },
+        })
+      : await this.db.entitlementUsage.findUniqueOrThrow({ where });
     return mapEntitlementUsage(record);
   }
 

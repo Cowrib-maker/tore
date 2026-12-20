@@ -6,7 +6,14 @@ export type ActionState = {
   /** Stable machine code for UI branching. Never show this to users. */
   code?: string;
   email?: string;
+  /** Set with code RATE_LIMITED so the UI can say when to retry in its own language. */
+  retryAfterSeconds?: number;
 };
+
+/** Stable codes for booking/consultation form states (UI picks locale copy by code). */
+export const BOOKING_ACTION_CODE = {
+  INVALID_MEETING_URL: "INVALID_MEETING_URL",
+} as const;
 
 export const AUTH_ACTION_CODE = {
   EMAIL_NOT_VERIFIED: "EMAIL_NOT_VERIFIED",

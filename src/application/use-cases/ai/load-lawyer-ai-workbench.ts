@@ -46,7 +46,8 @@ export async function loadLawyerAiWorkbench(
   }
 
   const [historyRows, ownedCases] = await Promise.all([
-    deps.store.listOwnedRecentConversations(actor.userId, HISTORY_LIMIT),
+    // General Legal AI history: never lists Matter-bound conversations.
+    deps.store.listOwnedRecentConversations(actor.userId, HISTORY_LIMIT, { matterId: null }),
     deps.repository.listByOwnerLawyerId(actor.userId),
   ]);
   const caseTitleById = new Map(ownedCases.map((file) => [file.id, file.title]));
@@ -59,7 +60,9 @@ export async function loadLawyerAiWorkbench(
       input.conversationId,
       actor.userId,
     );
-    if (owned) {
+    // General Legal AI context: a Matter-bound conversation is never
+    // opened here (it belongs to its Matter page only).
+    if (owned && (owned.matterId ?? null) === null) {
       ownedConversationId = owned.id;
       if (owned.caseFileId) {
         caseFileId = owned.caseFileId;

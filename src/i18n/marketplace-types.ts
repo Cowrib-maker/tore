@@ -113,6 +113,8 @@ export type MarketplaceDictionary = {
       BOOKING_CREATED: { title: string; body: string };
       BOOKING_ACCEPTED: { title: string; body: string };
       BOOKING_DECLINED: { title: string; body: string };
+      MESSAGE_RECEIVED: { title: string; body: string };
+      REVIEW_REQUESTED: { title: string; body: string };
       LAWYER_APPROVED: { title: string; body: string };
       LAWYER_REJECTED: { title: string; body: string };
     };
@@ -176,6 +178,7 @@ export type MarketplaceDictionary = {
     legalAi: string;
     legalAiHelp: string;
     legalAiCta: string;
+    mattersHelp: string;
     emailTitle: string;
     emailConfirmed: string;
     emailPending: string;
@@ -343,6 +346,9 @@ export type MarketplaceDictionary = {
     errorType: string;
     errorGeneric: string;
     previewNote: string;
+    changePhoto: string;
+    formatsHint: string;
+    adminManaged: string;
   };
   reviewCredential: {
     saved: string;
@@ -418,6 +424,41 @@ export type MarketplaceDictionary = {
     emptyBody: string;
     lawyerProfile: string;
     declined: string;
+    cancelled: string;
+  };
+  bookingMessages: {
+    open: string;
+    backToList: string;
+    statusLabel: string;
+    timeLabel: string;
+    issueLabel: string;
+    lawyerLabel: string;
+    clientLabel: string;
+    heading: string;
+    empty: string;
+    youLabel: string;
+    placeholder: string;
+    send: string;
+    sending: string;
+    closed: string;
+    errorTitle: string;
+    startConsultation: string;
+    completeConsultation: string;
+    meetingHeading: string;
+    meetingUrlLabel: string;
+    meetingInstructionsLabel: string;
+    saveMeeting: string;
+    meetingSaved: string;
+    meetingUrlInvalid: string;
+    meetingNotSet: string;
+    consultationUpdated: string;
+    leaveReview: string;
+    joinMeeting: string;
+    cancelHeading: string;
+    cancelReasonLabel: string;
+    cancelReasonPh: string;
+    cancelButton: string;
+    cancelSuccess: string;
   };
   review: {
     ratingLabel: string;

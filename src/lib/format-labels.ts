@@ -105,20 +105,45 @@ export function formatAuditAction(action: string, locale?: Locale): string {
   return map[action] ?? humanize(action);
 }
 
-export function formatDateTimeUtc(date: Date, locale?: Locale): string {
-  const tag =
-    locale === "mn"
-      ? "mn-MN"
-      : locale === "zh"
-        ? "zh-CN"
-        : locale === "ko"
-          ? "ko-KR"
-          : "en-GB";
+/**
+ * "2026 оны 12-р сарын 5 21:43" — the exact output of Node's full-ICU
+ * `mn-MN` medium/short format, built from numeric `en-US` parts instead.
+ * Browsers' bundled ICU often has no Mongolian locale data and silently fall
+ * back to the user's default locale ("Dec 5, 2026, 9:43 PM"), so formatting
+ * with `mn-MN` in a client component rendered differently on the server and
+ * in the browser — a hydration mismatch and English dates in the Mongolian UI.
+ * Numeric en-US parts are available in every runtime, so this is identical
+ * everywhere.
+ */
+function formatMongolianDateTime(date: Date, timeZone: string): string {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    })
+      .formatToParts(date)
+      .map((part) => [part.type, part.value]),
+  );
+  return `${parts.year} оны ${parts.month}-р сарын ${parts.day} ${parts.hour}:${parts.minute}`;
+}
+
+function formatMediumShort(date: Date, timeZone: string, locale?: Locale): string {
+  if (locale === "mn") return formatMongolianDateTime(date, timeZone);
+  const tag = locale === "zh" ? "zh-CN" : locale === "ko" ? "ko-KR" : "en-GB";
   return new Intl.DateTimeFormat(tag, {
     dateStyle: "medium",
     timeStyle: "short",
-    timeZone: "UTC",
+    timeZone,
   }).format(date);
+}
+
+export function formatDateTimeUtc(date: Date, locale?: Locale): string {
+  return formatMediumShort(date, "UTC", locale);
 }
 
 /**
@@ -128,19 +153,16 @@ export function formatDateTimeUtc(date: Date, locale?: Locale): string {
 export const DISPLAY_TIME_ZONE = "Asia/Ulaanbaatar";
 
 export function formatDateTimeUlaanbaatar(date: Date, locale?: Locale): string {
-  const tag =
-    locale === "mn"
-      ? "mn-MN"
-      : locale === "zh"
-        ? "zh-CN"
-        : locale === "ko"
-          ? "ko-KR"
-          : "en-GB";
-  return new Intl.DateTimeFormat(tag, {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: DISPLAY_TIME_ZONE,
-  }).format(date);
+  return formatMediumShort(date, DISPLAY_TIME_ZONE, locale);
 }
+
+/**
+ * Locale for MNT amounts rendered by client components. Node's `mn-MN`
+ * number format is "50,000" — identical to en-US — but a browser without
+ * Mongolian ICU data falls back to its own default locale ("50 000",
+ * "50.000"), so `toLocaleString("mn-MN")` could differ between the server
+ * HTML and hydration. en-US is the same text everywhere.
+ */
+export const MNT_NUMBER_LOCALE = "en-US";
 
 export type { StatusLabels, Weekdays };

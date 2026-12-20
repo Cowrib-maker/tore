@@ -82,7 +82,7 @@ export function BookingRequestForm({
           {offerings.map((o) => (
             <option key={o.id} value={o.id}>
               {localizedOfferingTitle(o, locale)} — {o.durationMinutes}{" "}
-              {copy.minutesSuffix} — {o.priceMnt.toLocaleString()} ₮
+              {copy.minutesSuffix} — {o.priceMnt.toLocaleString("en-US")} ₮
             </option>
           ))}
         </NativeSelect>

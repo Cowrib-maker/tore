@@ -139,6 +139,20 @@ export type KnowledgeArticleSearchQuery = {
   paragraphNumber?: string | null;
   /** Canonical source law id; preferred for exact citation retrieval. */
   lawId?: string | null;
+  /**
+   * Source law ids to leave out of the candidate set (documents without a
+   * lawId are kept). Applied in the store query itself, before any
+   * candidate/limit cut-off, so excluded laws cannot crowd out the rest.
+   */
+  excludeLawIds?: readonly string[];
+  /**
+   * Leaves out documents WITHOUT a lawId whose title equals one of these
+   * after titleNormForStore on both sides (case and whitespace runs folded,
+   * nothing else — exact, not a substring). In Postgres this compares the
+   * generated column title_norm. For rows that cannot be excluded by
+   * excludeLawIds because their lawId was never stored.
+   */
+  excludeLawIdlessTitles?: readonly string[];
   /** SQL title constraints used by deterministic exact-citation lookup. */
   titleTerms?: string[];
   excludeTitleTerms?: string[];

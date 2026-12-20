@@ -7,6 +7,8 @@ import { LawyerBookingActions } from "@/components/marketplace/lawyer-booking-ac
 import { DashboardPageHeading } from "@/components/layout/dashboard-shell";
 import { ProfileMissingState } from "@/components/profiles/profile-missing-state";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import {
   Card,
   CardContent,
@@ -143,6 +145,12 @@ export default async function LawyerBookingsPage() {
                   </p>
                 )}
                 <LawyerBookingActions booking={booking} copy={actionsCopy} />
+                <Link
+                  href={`/lawyer/bookings/${booking.id}`}
+                  className={cn(buttonVariants({ size: "sm", variant: "outline" }))}
+                >
+                  {m.bookingMessages.open}
+                </Link>
               </CardContent>
             </Card>
           ))

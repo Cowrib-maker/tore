@@ -5,10 +5,25 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 
+import {
+  EMAIL_VERIFICATION_OTP_LENGTH,
+  EMAIL_VERIFICATION_OTP_TTL_MINUTES,
+  normalizeEmailVerificationOtp,
+} from "./email-verification-otp-format";
+
+// Server-only (node:crypto). Client components import the browser-safe
+// constants/helpers from ./email-verification-otp-format; they are
+// re-exported here so existing server imports keep working unchanged.
+export {
+  EMAIL_VERIFICATION_OTP_LENGTH,
+  EMAIL_VERIFICATION_OTP_TTL_MINUTES,
+  EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS,
+  formatResendCountdown,
+  isCompleteEmailVerificationOtp,
+  normalizeEmailVerificationOtp,
+} from "./email-verification-otp-format";
+
 export const EMAIL_VERIFICATION_TOKEN_BYTES = 32;
-export const EMAIL_VERIFICATION_OTP_LENGTH = 6;
-export const EMAIL_VERIFICATION_OTP_TTL_MINUTES = 10;
-export const EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS = 59;
 
 export function generateEmailVerificationRawToken(): string {
   return randomBytes(EMAIL_VERIFICATION_TOKEN_BYTES).toString("hex");
@@ -20,14 +35,6 @@ export function generateEmailVerificationOtp(): string {
     EMAIL_VERIFICATION_OTP_LENGTH,
     "0",
   );
-}
-
-export function normalizeEmailVerificationOtp(value: string): string {
-  return value.replace(/\D/g, "").slice(0, EMAIL_VERIFICATION_OTP_LENGTH);
-}
-
-export function isCompleteEmailVerificationOtp(value: string): boolean {
-  return /^\d{6}$/.test(value);
 }
 
 export function hashEmailVerificationToken(rawToken: string): string {
@@ -74,11 +81,4 @@ export function buildEmailVerificationUrl(params: {
 
 export function emailVerificationExpiry(ttlHours: number, now = new Date()): Date {
   return new Date(now.getTime() + ttlHours * 60 * 60 * 1000);
-}
-
-export function formatResendCountdown(totalSeconds: number): string {
-  const clamped = Math.max(0, Math.floor(totalSeconds));
-  const minutes = Math.floor(clamped / 60);
-  const seconds = clamped % 60;
-  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }

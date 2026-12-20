@@ -69,5 +69,10 @@ export interface BookingRepository {
   decline(id: string, input: DeclineBookingInput): Promise<Booking>;
   cancel(id: string, input: CancelBookingInput): Promise<Booking>;
   complete(id: string): Promise<Booking>;
+  /** Lawyer-provided join link / instructions; null clears a field. */
+  setMeetingDetails(
+    id: string,
+    details: { meetingUrl: string | null; meetingInstructions: string | null },
+  ): Promise<Booking>;
   recordStatusChange(input: RecordBookingStatusChangeInput): Promise<void>;
 }

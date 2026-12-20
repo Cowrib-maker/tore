@@ -10,6 +10,7 @@ import {
   type KnowledgeChunk,
   type StoredKnowledgeDocument,
 } from "../types";
+import { titleNormForStore } from "../title-norm";
 
 /**
  * Cyrillic titles must not rely on `\b` (JS word boundaries are ASCII-only
@@ -20,7 +21,7 @@ const DOMAIN_TITLE_HINTS: Record<string, RegExp> = {
   CRIMINAL:
     /(criminal|эрүүгийн|гэмт\s*хэрэг|цагдаа|хорих|ял\s*ших|offense|offence|prosecut)/i,
   CIVIL:
-    /(civil|иргэний|contract|гэрээ|obligation|tort|өмчийн|family|гэр\s*бүл)/i,
+    /(civil|иргэний|contract|гэрээ|obligation|tort|өмчийн|family|гэр\s*бүл|labor|labour|хөдөлмөр|ажил\s*олгогч|ажилтан|ажлаас\s*(халах|чөлөөл)|цалин)/i,
   ADMINISTRATIVE:
     /(administrative|захиргааны|agency|permit|licence|license|regulatory|тусгай\s*зөвшөөрөл)/i,
 };
@@ -34,7 +35,7 @@ const DOMAIN_TITLE_TERMS: Record<string, readonly string[]> = {
     "offense",
     "offence",
   ],
-  CIVIL: ["civil", "иргэний", "contract", "гэрээ", "obligation"],
+  CIVIL: ["civil", "иргэний", "contract", "гэрээ", "obligation", "хөдөлмөр", "ажил олгогч"],
   ADMINISTRATIVE: [
     "administrative",
     "захиргааны",
@@ -414,13 +415,68 @@ export function inferLegalDomainFromText(text: string): string | null {
     return "ADMINISTRATIVE";
   }
   if (
-    /(иргэний\s*хууль|гэрээ|нэхэмжлэл|өр\b|зээл|гэрлэлт|тэтгэмж|өмч|civil|contract|tort)/i.test(
+    /(иргэний\s*хууль|гэрээ|нэхэмжлэл|өр\b|зээл|гэрлэлт|тэтгэмж|өмч|civil|contract|tort|хөдөлмөр|ажил\s*олгогч|ажилтан|ажлаас\s*(халах|чөлөөл)|цалин)/i.test(
       hay,
-    )
+    ) ||
+    LABOR_QUESTION_SIGNAL.test(hay) ||
+    CIVIL_OBLIGATION_SIGNAL.test(hay)
   ) {
     return "CIVIL";
   }
   return null;
+}
+
+/**
+ * Employment vocabulary, matched on word stems so common inflections and
+ * phrasings are caught: ажилтан → ажилтныг/ажилтны (the stem drops its
+ * vowel), ажилчин → ажилчдын, хал- → халсан/халагдсан/халж, and the frequent
+ * о-for-ө typing of хөдөлмөр. "хал" is only matched with a verb ending, so
+ * халдлага (assault) and халамж (welfare) do not count.
+ */
+const LABOR_QUESTION_SIGNAL =
+  /(х[өо]д[өо]лм[өо]р|ажил\s*олгогч|ажилта?н|ажилчи?[нд]|ажлаас|ажилд\s*(ор|ав)|(?<!\p{L})хал(ах|сан|агд|ж(?!\p{L})|на(?!\p{L})|уул)|цалин|ажлын\s*(байр|цаг)|ээлжийн\s*амралт)/iu;
+
+/**
+ * Specific Civil Code obligation/property subjects. When one of these
+ * appears next to employment vocabulary ("a loan contract with my
+ * employer"), the question is not a Labor Law question alone. ажил гүйцэтгэх
+ * гэрээ / үйлчилгээ үзүүлэх гэрээ are Civil Code contracts despite "ажил".
+ */
+const CIVIL_OBLIGATION_SIGNAL =
+  /(зээл|түрээс|худалд|өмч|бэлэглэ|барьцаа|хөлслө|ажил\s*гүйцэтгэх\s*гэрээ|үйлчилгээ\s*үзүүлэх\s*гэрээ|өв\s*залгамж)/iu;
+
+export type LegalQuestionTopics = {
+  /** Employment vocabulary — Labor Law (LABOR_LAW_LAW_ID in canonical-law-titles). */
+  labor: boolean;
+  /** Specific Civil Code obligation/property vocabulary (CIVIL_CODE_LAW_ID, 299). */
+  civilObligation: boolean;
+};
+
+/**
+ * Finer topics inside the CIVIL domain. Both retrieval tiers read them
+ * through candidateLawPlanForQuestion (canonical-law-titles.ts), so the
+ * local corpus and the official web pick the same law for one question.
+ */
+export function inferLegalQuestionTopics(text: string): LegalQuestionTopics {
+  const hay = text.toLocaleLowerCase("mn-MN");
+  return {
+    labor: LABOR_QUESTION_SIGNAL.test(hay),
+    civilObligation: CIVIL_OBLIGATION_SIGNAL.test(hay),
+  };
+}
+
+/**
+ * Words that describe the *request* ("answer briefly, by article and clause
+ * of the law") rather than its legal subject. Nearly every article of every
+ * statute contains "хууль"/"зүйл", so as search terms they let unrelated
+ * articles score. Whole word forms only: хуульч (lawyer), хариуцлага
+ * (liability) and товчоо (bureau) are real subjects and are kept.
+ */
+const QUESTION_META_TERM =
+  /^(хууль|хуулийн|хуулиар|хуульд|хуулинд|хуулиуд\p{L}*|зүйл\p{L}*|заалт\p{L}*|хариул\p{L}*|товч|товчхон|тайлбарл\p{L}*|дэлгэрэнгүй\p{L}*)$/u;
+
+export function isQuestionMetaTerm(term: string): boolean {
+  return QUESTION_META_TERM.test(term);
 }
 
 /** Strip residual HTML chrome from scraped statute / judgment titles. */
@@ -442,7 +498,7 @@ export function tokenizeSearchTerms(text: string, limit = 6): string[] {
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)
     .map((t) => t.trim())
-    .filter((t) => t.length >= 3 && !SEARCH_STOPWORDS.has(t));
+    .filter((t) => t.length >= 3 && !SEARCH_STOPWORDS.has(t) && !isQuestionMetaTerm(t));
 
   // Prefer longer, more distinctive tokens (reduces Article-1 OR noise).
   const unique: string[] = [];
@@ -557,6 +613,39 @@ function dedupeByArticle(hits: KnowledgeArticleHit[]): KnowledgeArticleHit[] {
 }
 
 /**
+ * Word-boundary-aware substring containment for law-title matching. A plain
+ * `.includes()` lets a longer law's title falsely match a shorter one
+ * whenever Mongolian case-suffix agglutination (хуулиЙГ, хуулиЙН, ...)
+ * immediately follows the shorter title inside the longer one — e.g. a
+ * transitional/enactment law titled "<title>-ийг дагаж мөрдөх тухай хууль"
+ * shares an exact character-for-character prefix with "<title> хууль",
+ * since "хуулийг" begins with the letters "хууль". Without this guard, a
+ * citation naming the shorter law's article could be silently satisfied by
+ * the longer, legally distinct law's same-numbered article. Requires the
+ * matched term not be immediately preceded or followed by another letter
+ * or digit in the title.
+ */
+export function titleContainsTerm(title: string, term: string): boolean {
+  const normalizedTitle = title.toLowerCase();
+  const normalizedTerm = term.toLowerCase().trim();
+  if (!normalizedTerm) return false;
+
+  let fromIndex = 0;
+  for (;;) {
+    const index = normalizedTitle.indexOf(normalizedTerm, fromIndex);
+    if (index === -1) return false;
+
+    const before = index > 0 ? normalizedTitle[index - 1] : "";
+    const after = normalizedTitle[index + normalizedTerm.length] ?? "";
+    const isBoundary = (ch: string) => !ch || !/[\p{L}\p{N}]/u.test(ch);
+    if (isBoundary(before) && isBoundary(after)) {
+      return true;
+    }
+    fromIndex = index + 1;
+  }
+}
+
+/**
  * Narrow document set for in-memory search before article scoring.
  * Still local to the repository instance — not a full production corpus load.
  */
@@ -583,17 +672,30 @@ export function filterDocumentsForSearch(
         return false;
       }
     }
+    if (query.excludeLawIds?.length) {
+      const documentLawId = document.provenance?.lawId?.trim() ?? "";
+      if (documentLawId && query.excludeLawIds.includes(documentLawId)) {
+        return false;
+      }
+    }
+    if (query.excludeLawIdlessTitles?.length && !document.provenance?.lawId?.trim()) {
+      // Same rule as the Prisma store: exact equality of title_norm values.
+      const titleNorm = titleNormForStore(document.title);
+      if (query.excludeLawIdlessTitles.some((excluded) => titleNormForStore(excluded) === titleNorm)) {
+        return false;
+      }
+    }
     if (query.titleTerms?.length) {
-      const title = document.title.toLowerCase();
-      if (!query.titleTerms.some((term) => title.includes(term.toLowerCase()))) {
+      if (
+        !query.titleTerms.some((term) => titleContainsTerm(document.title, term))
+      ) {
         return false;
       }
     }
     if (query.excludeTitleTerms?.length) {
-      const title = document.title.toLowerCase();
       if (
         query.excludeTitleTerms.some((term) =>
-          title.includes(term.toLowerCase()),
+          titleContainsTerm(document.title, term),
         )
       ) {
         return false;

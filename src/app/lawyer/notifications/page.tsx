@@ -62,6 +62,10 @@ export default async function LawyerNotificationsPage() {
             notifications={notifications}
             copy={copy}
             locale={locale}
+            conversation={{
+              basePath: "/lawyer/bookings",
+              openLabel: m.bookingMessages.open,
+            }}
           />
         </CardContent>
       </Card>

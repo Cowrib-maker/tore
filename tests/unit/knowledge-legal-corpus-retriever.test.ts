@@ -458,6 +458,62 @@ describe("KnowledgeLegalCorpusRetriever N+1 elimination (Sprint 14)", () => {
   });
 });
 
+describe("KnowledgeLegalCorpusRetriever — labor-law domain coverage gap fix", () => {
+  it("retrieves a Labor Law article for an employment-termination question (previously: no domain inferred, forced to the stricter 0.8 threshold, found nothing)", async () => {
+    const knowledge = new InMemoryKnowledgeRepository();
+    await knowledge.save({
+      id: "doc-labor-law",
+      sourceId: "legalinfo",
+      sourceUrl: "https://legalinfo.mn/mn/detail?lawId=16230709635751",
+      title: "ХӨДӨЛМӨРИЙН ТУХАЙ /Шинэчилсэн найруулга/",
+      kind: KnowledgeDocumentKind.HTML,
+      metadata: {
+        title: "ХӨДӨЛМӨРИЙН ТУХАЙ /Шинэчилсэн найруулга/",
+        language: "mn",
+        jurisdiction: "MN",
+        documentType: "LAW",
+        sourceUrl: "https://legalinfo.mn/mn/detail?lawId=16230709635751",
+        articleCount: 1,
+        validFrom: null,
+        validTo: null,
+        sourceVersion: null,
+      },
+      articles: [
+        {
+          id: "art-labor-40",
+          articleNumber: "40",
+          title: "Хөдөлмөрийн гэрээг цуцлах үндэслэл",
+          text: "Ажил олгогч ажилтантай байгуулсан хөдөлмөрийн гэрээг хуульд заасан үндэслэлээр цуцалж болно.",
+          order: 0,
+        },
+      ],
+      chunks: [],
+      ingestedAt: new Date("2026-01-01T00:00:00.000Z"),
+      provenance: {
+        archiveId: "arch-labor",
+        sha256: "sha256-labor",
+        originalUrl: "https://legalinfo.mn/mn/detail?lawId=16230709635751",
+        lawId: "16230709635751",
+      },
+    });
+
+    const retriever = new KnowledgeLegalCorpusRetriever(knowledge);
+    const question = "Ажил олгогч ажилтныг ямар үндэслэлээр ажлаас чөлөөлж болох вэ?";
+
+    const result = await retriever.retrieveLegalQuestion({
+      question,
+      query: question,
+      locator: null,
+    });
+
+    expect(result.kind).toBe("retrieved");
+    if (result.kind === "retrieved") {
+      expect(result.authorities.length).toBeGreaterThan(0);
+      expect(result.authorities[0]!.title).toContain("ХӨДӨЛМӨРИЙН");
+    }
+  });
+});
+
 describe("FallbackLegalCorpusRetriever", () => {
   it("uses local structured retrieval when the golden provision is verified locally", async () => {
     const knowledge = new InMemoryKnowledgeRepository();
@@ -1008,21 +1064,26 @@ describe("historical and current Legal AI grounding", () => {
   });
 
   it("T. the same architecture works for a non-criminal instrument", async () => {
+    // The Labor Law is a strict canonical law: the row must carry its
+    // canonical lawId (16230709635751, the 2021 revision) and title. The
+    // version window is a hypothetical superseded version of that law; a
+    // placeholder lawId would be rejected as law_id_mismatch (covered in
+    // labor-law-identity.test.ts).
     const knowledge = new InMemoryKnowledgeRepository();
     await knowledge.save(
       civilDocument({
         id: "labor-1",
         articleId: "labor-art-1",
         excerpt: "Хөдөлмөрийн гэрээ.",
-        validFrom: "2017-01-01",
-        validTo: "2022-12-31",
-        lawId: "565-successor",
-        title: "Хөдөлмөрийн тухай хууль",
+        validFrom: "2022-01-01",
+        validTo: "2024-12-31",
+        lawId: "16230709635751",
+        title: "ХӨДӨЛМӨРИЙН ТУХАЙ /Шинэчилсэн найруулга/",
       }),
     );
     const retriever = new KnowledgeLegalCorpusRetriever(knowledge);
     const result = await retriever.retrieveExactCitation({
-      question: "2018 оны 3 сарын 1-нд Хөдөлмөрийн хуулийн 1 дүгээр зүйл",
+      question: "2023 оны 3 сарын 1-нд Хөдөлмөрийн хуулийн 1 дүгээр зүйл",
       query: "Хөдөлмөрийн хуулийн 1 дүгээр зүйл",
       locator: "art-1",
     });
@@ -1056,6 +1117,186 @@ describe("historical and current Legal AI grounding", () => {
     expect(result.kind).toBe("retrieved");
     if (result.kind === "retrieved") {
       expect(result.authorities[0]?.excerpt).toBe(NEW_TEXT);
+    }
+  });
+});
+
+describe("KnowledgeLegalCorpusRetriever — wrong-law same-article-number adversarial cases", () => {
+  // Not one of the 5 canonical laws in canonical-law-titles.ts, so
+  // preferredLawIds is empty and title-hint matching is the only guard.
+  function lawDocument(options: {
+    id: string;
+    lawId: string;
+    title: string;
+    articleNumber: string;
+    articleText: string;
+  }): StoredKnowledgeDocument {
+    return {
+      id: options.id,
+      sourceId: "legalinfo",
+      sourceUrl: `https://legalinfo.mn/mn/detail?lawId=${options.lawId}`,
+      title: options.title,
+      kind: KnowledgeDocumentKind.HTML,
+      metadata: {
+        title: options.title,
+        language: "mn",
+        jurisdiction: "MN",
+        documentType: "STATUTE",
+        sourceUrl: `https://legalinfo.mn/mn/detail?lawId=${options.lawId}`,
+        articleCount: 1,
+        validFrom: null,
+        validTo: null,
+        sourceVersion: null,
+      },
+      articles: [
+        {
+          id: `${options.id}-art`,
+          articleNumber: options.articleNumber,
+          title: `${options.articleNumber} дугаар зүйл`,
+          text: options.articleText,
+          order: 0,
+        },
+      ],
+      chunks: [],
+      ingestedAt: new Date("2026-01-01T00:00:00.000Z"),
+      provenance: {
+        archiveId: `arch-${options.id}`,
+        sha256: `sha-${options.id}`,
+        originalUrl: `https://legalinfo.mn/mn/detail?lawId=${options.lawId}`,
+        lawId: options.lawId,
+      },
+    };
+  }
+
+  it("refuses with CONFLICT rather than guessing when two legally distinct laws with overlapping titles both have the cited article number", async () => {
+    const knowledge = new InMemoryKnowledgeRepository();
+    // The real law cited.
+    await knowledge.save(
+      lawDocument({
+        id: "tax-law-main",
+        lawId: "fixture-tax-main",
+        title: "Татварын тухай хууль",
+        articleNumber: "5",
+        articleText: "Татварын хувь хэмжээг энэ хуулиар тогтооно.",
+      }),
+    );
+    // A different law record whose title also contains the cited title —
+    // here a separately published revised edition under another lawId —
+    // and which also has an article numbered 5. (The law's implementing act
+    // no longer reaches this point at all: see the related-act test below.)
+    await knowledge.save(
+      lawDocument({
+        id: "tax-law-revised",
+        lawId: "fixture-tax-revised",
+        title: "Татварын тухай хууль /Шинэчилсэн найруулга/",
+        articleNumber: "5",
+        articleText: "Шинэчилсэн найруулгын 5 дугаар зүйлийн заалт.",
+      }),
+    );
+    const retriever = new KnowledgeLegalCorpusRetriever(knowledge);
+
+    const retrieved = await retriever.retrieveExactCitation({
+      question: "Татварын тухай хуулийн 5 дугаар зүйл юу гэж заасан бэ?",
+      query: "Татварын тухай хуулийн 5 дугаар зүйл",
+      locator: "art-5",
+    });
+    // Both candidates are surfaced — the retriever never silently drops
+    // one — but verification must refuse to pick between them rather
+    // than letting the caller treat either one as THE answer.
+    expect(retrieved.kind).toBe("retrieved");
+    if (retrieved.kind === "retrieved") {
+      expect(retrieved.authorities.length).toBeGreaterThan(1);
+    }
+
+    const verified = await retriever.verifyCitation({
+      query: "Татварын тухай хуулийн 5 дугаар зүйл",
+    });
+    expect(verified.ok).toBe(true);
+    if (verified.ok) {
+      expect(verified.verdict.status).toBe(CitationVerificationStatus.CONFLICT);
+    }
+  });
+
+  it("never answers a citation of a law with its own implementing act (related-act guard)", async () => {
+    const knowledge = new InMemoryKnowledgeRepository();
+    await knowledge.save(
+      lawDocument({
+        id: "tax-law-main",
+        lawId: "fixture-tax-main",
+        title: "Татварын тухай хууль",
+        articleNumber: "5",
+        articleText: "Татварын хувь хэмжээг энэ хуулиар тогтооно.",
+      }),
+    );
+    await knowledge.save(
+      lawDocument({
+        id: "tax-law-enactment",
+        lawId: "fixture-tax-enactment",
+        title: "Татварын тухай хуулийг дагаж мөрдөх журмын тухай хууль",
+        articleNumber: "5",
+        articleText: "ӮНДЭСЛЭЛ: дагаж мөрдөх журмын тусгай заалт.",
+      }),
+    );
+    const retriever = new KnowledgeLegalCorpusRetriever(knowledge);
+
+    const retrieved = await retriever.retrieveExactCitation({
+      question: "Татварын тухай хуулийн 5 дугаар зүйл юу гэж заасан бэ?",
+      query: "Татварын тухай хуулийн 5 дугаар зүйл",
+      locator: "art-5",
+    });
+    expect(retrieved.kind).toBe("retrieved");
+    if (retrieved.kind === "retrieved") {
+      expect(retrieved.authorities.map((authority) => authority.title)).toEqual(["Татварын тухай хууль"]);
+    }
+  });
+
+  it("still answers from the implementing act when the user cites the implementing act itself", async () => {
+    const knowledge = new InMemoryKnowledgeRepository();
+    await knowledge.save(
+      lawDocument({
+        id: "tax-law-enactment",
+        lawId: "fixture-tax-enactment",
+        title: "Татварын тухай хуулийг дагаж мөрдөх журмын тухай хууль",
+        articleNumber: "5",
+        articleText: "ӮНДЭСЛЭЛ: дагаж мөрдөх журмын тусгай заалт.",
+      }),
+    );
+    const retriever = new KnowledgeLegalCorpusRetriever(knowledge);
+
+    const retrieved = await retriever.retrieveExactCitation({
+      question: "Татварын тухай хуулийг дагаж мөрдөх журмын тухай хуулийн 5 дугаар зүйл",
+      query: "Татварын тухай хуулийг дагаж мөрдөх журмын тухай хуулийн 5 дугаар зүйл",
+      locator: "art-5",
+    });
+    expect(retrieved.kind).toBe("retrieved");
+    if (retrieved.kind === "retrieved") {
+      expect(retrieved.authorities[0]?.title).toBe("Татварын тухай хуулийг дагаж мөрдөх журмын тухай хууль");
+    }
+  });
+
+
+  it("still matches when the official title has an extra leading boilerplate prefix (no regression)", async () => {
+    const knowledge = new InMemoryKnowledgeRepository();
+    await knowledge.save(
+      lawDocument({
+        id: "criminal-code",
+        lawId: "fixture-criminal-boilerplate",
+        title: "Монгол Улсын Эрүүгийн хууль",
+        articleNumber: "17",
+        articleText: "Гэмт хэргийн тодорхойлолт.",
+      }),
+    );
+    const retriever = new KnowledgeLegalCorpusRetriever(knowledge);
+
+    const result = await retriever.retrieveExactCitation({
+      question: "Эрүүгийн хуулийн 17 дугаар зүйл юу гэж заасан бэ?",
+      query: "Эрүүгийн хуулийн 17 дугаар зүйл",
+      locator: "art-17",
+    });
+
+    expect(result.kind).toBe("retrieved");
+    if (result.kind === "retrieved") {
+      expect(result.authorities[0]?.excerpt).toBe("Гэмт хэргийн тодорхойлолт.");
     }
   });
 });

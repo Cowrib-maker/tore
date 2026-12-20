@@ -10,6 +10,7 @@ import {
   assertCitizenAiOperation,
   recordCitizenFeatureUsage,
 } from "@/application/use-cases/entitlements/assert-citizen-ai-operation";
+import { assertOwnedMatterForAi } from "@/application/use-cases/matters/matter-conversation";
 import { EntitlementFeature, UserRole } from "@/domain/enums";
 import { DomainError } from "@/domain/errors/domain-error";
 import { EntitlementError } from "@/domain/errors/entitlement-error";
@@ -70,6 +71,17 @@ export async function POST(request: Request) {
       typeof conversationIdRaw === "string" && conversationIdRaw.trim()
         ? conversationIdRaw.trim()
         : undefined;
+    // Matter-scoped upload — same contract as /api/ai/chat's matterId. The
+    // use case verifies Matter access (assertMatterAccess) and, for an
+    // existing conversationId, that the conversation is bound to exactly
+    // this Matter — all before extraction, storage or any record. A new
+    // conversation is linked to it. An unowned/unknown matterId or a
+    // cross-Matter/general conversation fails the upload with 404.
+    const matterIdRaw = formData.get("matterId");
+    const matterId =
+      typeof matterIdRaw === "string" && matterIdRaw.trim()
+        ? matterIdRaw.trim()
+        : undefined;
 
     if (!(file instanceof File) || file.size === 0) {
       return NextResponse.json(
@@ -83,23 +95,30 @@ export async function POST(request: Request) {
       {
         userId: actor.userId,
         conversationId,
+        matterId,
         fileName: file.name || "document",
         contentType: file.type,
         body,
+        // Stable per selected file across retries; see normalizeUploadIdempotencyKey.
+        idempotencyKey: request.headers.get("idempotency-key") ?? undefined,
       },
       {
         store,
         fileStorage: getFileStorage(),
         extractor: getLegalAiDocumentExtractor(),
+        assertMatterAccess: (id) => assertOwnedMatterForAi(actor, id),
       },
     );
 
-    if (citizenGuard) {
-      await recordCitizenFeatureUsage(
-        citizenGuard.usageId,
-        EntitlementFeature.DOCUMENT_ANALYSIS,
-        { entitlementUsageRepository },
-      );
+    // A replayed (repeat) upload attached nothing new: no second usage charge.
+    if (!result.replayed) {
+      if (citizenGuard) {
+        await recordCitizenFeatureUsage(
+          citizenGuard.usageId,
+          EntitlementFeature.DOCUMENT_ANALYSIS,
+          { entitlementUsageRepository },
+        );
+      }
     }
 
     return NextResponse.json(
@@ -112,7 +131,10 @@ export async function POST(request: Request) {
         extractStatus: result.extractStatus,
         pageCount: result.pageCount,
       },
-      { status: 201 },
+      {
+        status: result.replayed ? 200 : 201,
+        ...(result.replayed ? { headers: { "Idempotent-Replayed": "true" } } : {}),
+      },
     );
   } catch (error) {
     if (error instanceof EntitlementError) {

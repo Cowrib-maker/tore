@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
+import { registrationErrorText } from "@/components/auth/registration-error-text";
 import type { Dictionary } from "@/i18n/types";
 import { cn } from "@/lib/utils";
 
@@ -34,6 +35,7 @@ export function ResetPasswordForm({
     resetPasswordAction,
     initialState,
   );
+  const errorText = registrationErrorText(state, copy);
 
   if (!tokenValid) {
     return (
@@ -63,14 +65,14 @@ export function ResetPasswordForm({
       <form action={formAction}>
         <input type="hidden" name="token" value={token} />
         <CardContent className="space-y-4">
-          {state.error && (
+          {errorText && (
             <div
               id="reset-password-form-error"
               role="alert"
               aria-live="assertive"
               className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive"
             >
-              {state.error}
+              {errorText}
             </div>
           )}
           <div className="space-y-2">
@@ -80,9 +82,9 @@ export function ResetPasswordForm({
               name="password"
               required
               autoComplete="new-password"
-              aria-invalid={Boolean(state.error)}
+              aria-invalid={Boolean(errorText)}
               aria-describedby={
-                state.error ? "reset-password-form-error" : undefined
+                errorText ? "reset-password-form-error" : undefined
               }
               showLabel={copy.showPassword}
               hideLabel={copy.hidePassword}
