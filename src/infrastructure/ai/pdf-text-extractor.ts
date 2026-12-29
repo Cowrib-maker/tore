@@ -17,13 +17,24 @@ export type PdfTextExtractor = {
 /**
  * Native-text PDF extractor. No OCR, no chat-completion API, no embedded-content execution.
  * Scanned/image-only PDFs return EMPTY rather than a guessed transcription.
+ *
+ * Keep an explicit page marker in the extracted text. Downstream storage and
+ * prompt construction currently carry one text field, so this is the
+ * compatibility-preserving way to retain page boundaries end-to-end.
  */
 export class UnpdfTextExtractor implements PdfTextExtractor {
   async extract(body: Uint8Array): Promise<PdfExtractResult> {
     try {
       const pdf = await getDocumentProxy(body);
-      const { totalPages, text } = await extractText(pdf, { mergePages: true });
-      const bounded = boundExtractedText(text);
+      const { totalPages, text } = await extractText(pdf, { mergePages: false });
+      const pages = Array.isArray(text) ? text : [text];
+      if (pages.every((page) => !page?.trim())) {
+        return { status: "EMPTY", text: "", pageCount: totalPages ?? null };
+      }
+      const pageAwareText = pages
+        .map((page, index) => `--- Page ${index + 1} ---\n${page ?? ""}`)
+        .join("\n\n");
+      const bounded = boundExtractedText(pageAwareText);
       if (!bounded) {
         return { status: "EMPTY", text: "", pageCount: totalPages ?? null };
       }
