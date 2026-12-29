@@ -28,6 +28,9 @@ export class UnpdfTextExtractor implements PdfTextExtractor {
       const pdf = await getDocumentProxy(body);
       const { totalPages, text } = await extractText(pdf, { mergePages: false });
       const pages = Array.isArray(text) ? text : [text];
+      if (pages.every((page) => !page?.trim())) {
+        return { status: "EMPTY", text: "", pageCount: totalPages ?? null };
+      }
       const pageAwareText = pages
         .map((page, index) => `--- Page ${index + 1} ---\n${page ?? ""}`)
         .join("\n\n");
